@@ -1,0 +1,158 @@
+{
+  "entities": {
+    "Vendor": {
+      "title": "Vendor Armada",
+      "description": "Master data vendor / ekspedisi angkutan dan informasi rekening pembayaran.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "paymentInfo": { "type": "string", "maxLength": 300 },
+        "contactPerson": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 32 },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "paymentInfo", "createdAt", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "Ritase": {
+      "title": "Catatan Ritase Angkutan",
+      "description": "Data operasional perjalanan angkutan barang curah termasuk timbangan, tarif, uang jalan, dan status pelunasan.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tanggalMuat": { "type": "string", "maxLength": 32 },
+        "vendorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nopol": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "namaSopir": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "jenisMuatan": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "lokasiMuat": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "lokasiBongkar": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "beratMuatKg": { "type": "number" },
+        "beratBongkarKg": { "type": "number" },
+        "hargaPusatPerKg": { "type": "number" },
+        "hargaJualVendorPerKg": { "type": "number" },
+        "uangJalan": { "type": "number" },
+        "sumberUangJalan": { "type": "string", "enum": ["Broker", "Pusat"] },
+        "ujPusatMode": { "type": "string", "enum": ["Transfer ke Vendor", "Di Hold Broker"] },
+        "uangJalanHoldBroker": { "type": "number" },
+        "biayaKartuGto": { "type": "number" },
+        "toleransiSusutPersen": { "type": "number" },
+        "hargaClaimSusutPerKg": { "type": "number" },
+        "sjPhotoCount": { "type": "number" },
+        "docStatus": {
+          "type": "string",
+          "enum": ["SJ & Tiket Timbang Belum Balik", "SJ & Tiket Timbang Lengkap"]
+        },
+        "vendorPaymentStatus": {
+          "type": "string",
+          "enum": ["Belum Lunas", "Lunas"]
+        },
+        "pusatPaymentStatus": {
+          "type": "string",
+          "enum": ["Belum Dibayar Pusat", "Sudah Dibayar Pusat"]
+        },
+        "paidAt": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "maxLength": 32 },
+        "updatedAt": { "type": "string", "maxLength": 32 },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "tanggalMuat",
+        "vendorId",
+        "nopol",
+        "namaSopir",
+        "jenisMuatan",
+        "lokasiMuat",
+        "lokasiBongkar",
+        "beratMuatKg",
+        "beratBongkarKg",
+        "hargaPusatPerKg",
+        "hargaJualVendorPerKg",
+        "uangJalan",
+        "docStatus",
+        "vendorPaymentStatus",
+        "pusatPaymentStatus",
+        "createdAt",
+        "updatedAt",
+        "serverCreatedAt",
+        "serverUpdatedAt"
+      ]
+    },
+    "RitasePhoto": {
+      "title": "Foto Surat Jalan Ritase",
+      "description": "Lampiran foto surat jalan dan tiket timbang yang sudah dikompresi per ritase.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ritaseId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dataUrl": { "type": "string", "minLength": 10, "maxLength": 600000 },
+        "fileName": { "type": "string", "maxLength": 180 },
+        "caption": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "maxLength": 32 },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "ritaseId", "dataUrl", "fileName", "createdAt", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "NotaAdjustmentDoc": {
+      "title": "Penyesuaian Nota Vendor",
+      "description": "Tarif claim susut dan potongan GTO tersimpan per vendor.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "biayaKartuGto": { "type": "string", "maxLength": 32 },
+        "tarifClaimPerKg": { "type": "string", "maxLength": 32 },
+        "tarifClaimPerRitase": { "type": "object" },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "AppSettingsDoc": {
+      "title": "Pengaturan Perusahaan & Cetak",
+      "description": "Nama perusahaan pengirim, nama klien default untuk cetak tagihan, dan printer pilihan.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "companyName": { "type": "string", "maxLength": 150 },
+        "defaultClientName": { "type": "string", "maxLength": 150 },
+        "preferredPrinter": { "type": "string", "maxLength": 200 },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "serverCreatedAt", "serverUpdatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/vendors/{vendorId}": {
+      "schema": { "$ref": "#/entities/Vendor" },
+      "description": "Daftar vendor armada milik pengguna terautentikasi."
+    },
+    "/users/{userId}/ritase/{ritaseId}": {
+      "schema": { "$ref": "#/entities/Ritase" },
+      "description": "Catatan ritase operasional milik pengguna terautentikasi."
+    },
+    "/users/{userId}/ritasePhotos/{photoId}": {
+      "schema": { "$ref": "#/entities/RitasePhoto" },
+      "description": "Lampiran foto surat jalan terkompresi milik pengguna terautentikasi."
+    },
+    "/users/{userId}/notaAdjustments/{adjustmentId}": {
+      "schema": { "$ref": "#/entities/NotaAdjustmentDoc" },
+      "description": "Pengaturan tarif claim susut dan GTO per vendor."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettingsDoc" },
+      "description": "Preferensi cetak invoice dan identitas pengirim tagihan."
+    }
+  }
+}

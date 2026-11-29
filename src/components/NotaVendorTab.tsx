@@ -1,5 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, CheckCircle2, Copy, FileDown, FileSpreadsheet, Printer } from 'lucide-react';
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  FileDown,
+  FileSpreadsheet,
+  Printer,
+  RefreshCw,
+} from 'lucide-react';
 import { NotaAdjustment, Ritase, Vendor } from '../types/transport';
 import { exportNotaVendorExcel } from '../utils/excelExport';
 import {
@@ -10,13 +18,21 @@ import {
   formatUangJalanCell,
   getTodayIso,
 } from '../utils/formatters';
-import { isElectronDesktop, printCurrentPage, savePageAsPdf } from '../utils/printHelper';
+import {
+  type DesktopPrinter,
+  getDesktopPrinters,
+  isElectronDesktop,
+  printCurrentPage,
+  savePageAsPdf,
+} from '../utils/printHelper';
 
 interface NotaVendorTabProps {
   vendors: Vendor[];
   ritase: Ritase[];
   notaAdjustments: Record<string, NotaAdjustment>;
   selectedVendorIdProp?: string;
+  preferredPrinter?: string;
+  onSelectPrinter?: (printerName: string) => void;
   onUpdateNotaAdjustment: (key: string, adj: NotaAdjustment) => void;
   onMarkMultipleLunas: (ids: string[]) => void;
   onNotify: (message: string) => void;
@@ -35,6 +51,8 @@ export function NotaVendorTab({
   ritase,
   notaAdjustments,
   selectedVendorIdProp,
+  preferredPrinter,
+  onSelectPrinter,
   onUpdateNotaAdjustment,
   onMarkMultipleLunas,
   onNotify,
@@ -49,6 +67,35 @@ export function NotaVendorTab({
   const [copiedWa, setCopiedWa] = useState(false);
   const [exportingExcel, setExportingExcel] = useState(false);
   const [confirmLunasOpen, setConfirmLunasOpen] = useState(false);
+  const [printers, setPrinters] = useState<DesktopPrinter[]>([]);
+  const [selectedPrinter, setSelectedPrinter] = useState<string>(preferredPrinter || '');
+
+  const isDesktop = isElectronDesktop();
+
+  const refreshPrinters = async () => {
+    if (!isDesktop) return;
+    const list = await getDesktopPrinters();
+    setPrinters(list);
+    if (list.length > 0 && !selectedPrinter) {
+      const def = list.find((p) => p.isDefault) || list[0];
+      if (def) {
+        setSelectedPrinter(def.name);
+        onSelectPrinter?.(def.name);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (preferredPrinter) {
+      setSelectedPrinter(preferredPrinter);
+    }
+  }, [preferredPrinter]);
+
+  useEffect(() => {
+    if (isDesktop) {
+      void refreshPrinters();
+    }
+  }, [isDesktop]);
 
   useEffect(() => {
     if (selectedVendorIdProp) {
@@ -704,31 +751,91 @@ export function NotaVendorTab({
               {exportingExcel ? 'Menyiapkan Excel...' : 'Cetak / Download Excel (.xlsx)'}
             </button>
 
-            {isElectronDesktop() && (
-              <button
-                type="button"
-                disabled={filteredItems.length === 0}
-                onClick={() =>
-                  savePageAsPdf(
-                    `Nota-Vendor-${(selectedVendor?.name || 'Semua').replace(/\s+/g, '-')}-${getTodayIso()}.pdf`,
-                    onNotify
-                  )
-                }
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-blue-700 bg-blue-950/70 px-4 py-2 text-xs font-semibold text-blue-200 transition-colors hover:bg-blue-900/60 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
-              >
-                <FileDown className="h-4 w-4" />
-                Simpan PDF
-              </button>
+            {isDesktop && (
+              <>
+                <div className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1">
+                  <select
+                    aria-label="Pilih Printer"
+                    value={selectedPrinter}
+                    onChange={(e) => {
+                      setSelectedPrinter(e.target.value);
+                      onSelectPrinter?.(e.target.value);
+                    }}
+                    className="max-w-[190px] bg-transparent py-1 text-xs text-slate-200 focus:outline-none"
+                  >
+                    {printers.length === 0 ? (
+                      <option value="" className="bg-slate-900">
+                        Printer Default Windows
+                      </option>
+                    ) : (
+                      printers.map((p) => (
+                        <option key={p.name} value={p.name} className="bg-slate-900">
+                          {p.displayName}
+                          {p.isDefault ? ' (Default)' : ''}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => void refreshPrinters()}
+                    title="Muat ulang daftar printer"
+                    aria-label="Muat ulang daftar printer"
+                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {selectedPrinter && (
+                  <button
+                    type="button"
+                    disabled={filteredItems.length === 0}
+                    onClick={() =>
+                      void printCurrentPage({
+                        deviceName: selectedPrinter,
+                        silent: true,
+                        onNotify,
+                      })
+                    }
+                    className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+                  >
+                    <Printer className="h-4 w-4" />
+                    Print Langsung
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  disabled={filteredItems.length === 0}
+                  onClick={() =>
+                    savePageAsPdf(
+                      `Nota-Vendor-${(selectedVendor?.name || 'Semua').replace(/\s+/g, '-')}-${getTodayIso()}.pdf`,
+                      onNotify
+                    )
+                  }
+                  className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-blue-700 bg-blue-950/70 px-4 py-2 text-xs font-semibold text-blue-200 transition-colors hover:bg-blue-900/60 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+                >
+                  <FileDown className="h-4 w-4" />
+                  Simpan PDF
+                </button>
+              </>
             )}
 
             <button
               type="button"
               disabled={filteredItems.length === 0}
-              onClick={() => printCurrentPage()}
+              onClick={() =>
+                void printCurrentPage({
+                  deviceName: selectedPrinter || undefined,
+                  silent: false,
+                  onNotify,
+                })
+              }
               className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
             >
               <Printer className="h-4 w-4" />
-              Cetak / Print
+              {isDesktop ? 'Print (Dialog)' : 'Cetak / Print'}
             </button>
           </div>
         </div>

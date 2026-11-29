@@ -1,17 +1,23 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import {
+  Archive,
   Building2,
   Check,
   ClipboardList,
+  Cloud,
+  CloudOff,
   Copy,
   Download,
   Eraser,
   FileCode2,
   FileSpreadsheet,
   LayoutDashboard,
+  Loader2,
+  LogIn,
+  LogOut,
   MoreVertical,
   PlusCircle,
   Printer,
@@ -24,6 +30,7 @@ import { DaftarRitaseView } from './components/DaftarRitaseView';
 import { DashboardTab } from './components/DashboardTab';
 import { NotaVendorTab } from './components/NotaVendorTab';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { SjPhotoModal } from './components/SjPhotoModal';
 import { TambahRitaseView } from './components/TambahRitaseView';
 import { VendorTab } from './components/VendorTab';
 import { useTransportStore } from './hooks/useTransportStore';
@@ -32,14 +39,27 @@ import {
   DashboardSubMenu,
   MainMenuId,
   Ritase,
+  RitasePhoto,
 } from './types/transport';
 import { importDaftarRitaseFromExcel } from './utils/excelImport';
-import { getTodayIso } from './utils/formatters';
+import { getTodayIso, isRitaseSelesaiPenuh } from './utils/formatters';
 import { isElectronDesktop, saveTextFileDesktop } from './utils/printHelper';
 
 export default function App() {
   const {
     db,
+    appSettings,
+    user,
+    authLoading,
+    syncStatus,
+    cloudEmptyWithLocalData,
+    signInWithGoogle,
+    signOutGoogle,
+    uploadLocalToCloud,
+    updateAppSettings,
+    loadPhotosForRitase,
+    addRitasePhotos,
+    deleteRitasePhoto,
     addVendor,
     updateVendor,
     deleteVendor,
@@ -48,6 +68,7 @@ export default function App() {
     updateRitaseTimbangan,
     deleteRitase,
     toggleDocStatus,
+    markDocLengkap,
     toggleVendorPaymentStatus,
     togglePusatPaymentStatus,
     markMultipleRitaseLunas,
@@ -80,6 +101,15 @@ export default function App() {
   const [restoreText, setRestoreText] = useState('');
   const [replaceOnExcelImport, setReplaceOnExcelImport] = useState(true);
   const [importingExcel, setImportingExcel] = useState(false);
+
+  // Cloud & Photo Modal State
+  const [authBusy, setAuthBusy] = useState(false);
+  const [uploadingLocalCloud, setUploadingLocalCloud] = useState(false);
+  const [syncBannerDismissed, setSyncBannerDismissed] = useState(false);
+  const [photoModalRitaseId, setPhotoModalRitaseId] = useState<string | null>(null);
+  const [photoModalList, setPhotoModalList] = useState<RitasePhoto[]>([]);
+  const [photoModalLoading, setPhotoModalLoading] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const excelInputRef = useRef<HTMLInputElement>(null);
   const rawBackupTextareaRef = useRef<HTMLTextAreaElement>(null);
@@ -89,6 +119,87 @@ export default function App() {
     setTimeout(() => {
       setToastMessage((prev) => (prev === msg ? null : prev));
     }, 3800);
+  };
+
+  const { activeRitaseCount, completedRitaseCount } = useMemo(() => {
+    let active = 0;
+    let completed = 0;
+    for (const r of db.ritase) {
+      if (isRitaseSelesaiPenuh(r)) completed += 1;
+      else active += 1;
+    }
+    return { activeRitaseCount: active, completedRitaseCount: completed };
+  }, [db.ritase]);
+
+  const photoModalRitase = useMemo(
+    () => (photoModalRitaseId ? db.ritase.find((r) => r.id === photoModalRitaseId) || null : null),
+    [db.ritase, photoModalRitaseId]
+  );
+
+  const openSjPhotosModal = async (r: Ritase) => {
+    setPhotoModalRitaseId(r.id);
+    setPhotoModalList([]);
+    setPhotoModalLoading(true);
+    try {
+      const list = await loadPhotosForRitase(r.id);
+      setPhotoModalList(list);
+    } catch {
+      showToast('Gagal memuat foto Surat Jalan.');
+    } finally {
+      setPhotoModalLoading(false);
+    }
+  };
+
+  const handleUploadSjPhotos = async (ritaseId: string, files: File[], caption?: string) => {
+    const added = await addRitasePhotos(ritaseId, files, caption);
+    setPhotoModalList((prev) => [...added, ...prev]);
+  };
+
+  const handleDeleteSjPhoto = async (ritaseId: string, photoId: string) => {
+    await deleteRitasePhoto(ritaseId, photoId);
+    setPhotoModalList((prev) => prev.filter((p) => p.id !== photoId));
+  };
+
+  const handleGoogleSignIn = async () => {
+    if (authBusy) return;
+    setAuthBusy(true);
+    try {
+      await signInWithGoogle();
+      setSyncBannerDismissed(false);
+      showToast('Berhasil masuk Google. Data & foto Surat Jalan tersinkron otomatis antara HP & PC.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg.toLowerCase().includes('popup-closed')) {
+        showToast('Login Google dibatalkan.');
+      } else {
+        showToast('Gagal masuk dengan akun Google. Periksa koneksi internet Anda.');
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleGoogleSignOut = async () => {
+    try {
+      await signOutGoogle();
+      showToast('Keluar dari akun Google. Aplikasi kembali ke mode lokal.');
+    } catch {
+      showToast('Gagal keluar dari akun Google.');
+    }
+  };
+
+  const handleUploadLocalToCloud = async () => {
+    if (uploadingLocalCloud) return;
+    setUploadingLocalCloud(true);
+    try {
+      await uploadLocalToCloud();
+      setSyncBannerDismissed(true);
+      showToast('Seluruh data lokal & foto SJ berhasil diunggah ke Cloud!');
+    } catch {
+      showToast('Gagal mengunggah data lokal ke Cloud.');
+    } finally {
+      setUploadingLocalCloud(false);
+    }
   };
 
   const handleToggleMenuDrawer = () => {
@@ -115,7 +226,7 @@ export default function App() {
 
   const buildBackupJsonString = () => {
     const payload = {
-      app: 'NiagaAngkut',
+      app: 'Smart Transportir',
       version: 2,
       exportedAt: new Date().toISOString(),
       data: db,
@@ -127,7 +238,7 @@ export default function App() {
     const now = new Date();
     const hh = String(now.getHours()).padStart(2, '0');
     const mm = String(now.getMinutes()).padStart(2, '0');
-    return `backup-niagaangkut-${getTodayIso()}-${hh}${mm}.json`;
+    return `backup-smart-transportir-${getTodayIso()}-${hh}${mm}.json`;
   };
 
   const openBackupModal = () => {
@@ -364,8 +475,8 @@ export default function App() {
         }> = [
           {
             directory: Directory.Documents,
-            path: `NiagaAngkut/${fileName}`,
-            label: `Documents/NiagaAngkut/${fileName}`,
+            path: `SmartTransportir/${fileName}`,
+            label: `Documents/SmartTransportir/${fileName}`,
             recursive: true,
           },
           {
@@ -457,7 +568,7 @@ export default function App() {
 
       if (!Array.isArray(candidate.vendors) || !Array.isArray(candidate.ritase)) {
         showToast(
-          'Format JSON tidak valid. Pastikan berasal dari Backup Data NiagaAngkut.'
+          'Format JSON tidak valid. Pastikan berasal dari Backup Data Smart Transportir / NiagaAngkut.'
         );
         return false;
       }
@@ -497,7 +608,7 @@ export default function App() {
       const msg =
         err instanceof Error && err.message
           ? err.message
-          : 'Gagal membaca file Excel. Pastikan menggunakan file Daftar-Ritase-*.xlsx atau Nota-Pembayaran-*.xlsx dari NiagaAngkut.';
+          : 'Gagal membaca file Excel. Pastikan menggunakan file Daftar-Ritase-*.xlsx atau Nota-Pembayaran-*.xlsx dari Smart Transportir.';
       showToast(msg);
     } finally {
       setImportingExcel(false);
@@ -611,7 +722,7 @@ export default function App() {
                     : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
                 }`}
               >
-                Tagihan ke Pusat
+                Tagihan Klien
               </button>
             </div>
           </div>
@@ -633,7 +744,7 @@ export default function App() {
             <span>Tambah Ritase</span>
           </button>
 
-          {/* 3. Menu Terpisah: Daftar & Kontrol Ritase */}
+          {/* 3. Menu Terpisah: Ritase Berjalan */}
           <button
             type="button"
             onClick={() => navigateTo('daftar-ritase')}
@@ -645,12 +756,29 @@ export default function App() {
           >
             <span className="flex items-center gap-3">
               <ClipboardList className="h-4 w-4 shrink-0" />
-              <span>Daftar Ritase</span>
+              <span>Ritase Berjalan</span>
             </span>
-            <span className="font-mono text-xs opacity-80">{db.ritase.length}</span>
+            <span className="font-mono text-xs opacity-80">{activeRitaseCount}</span>
           </button>
 
-          {/* 4. Cetak Rincian Pembayaran Vendor */}
+          {/* 4. Menu Terpisah: Ritase Selesai (Arsip Beres) */}
+          <button
+            type="button"
+            onClick={() => navigateTo('ritase-selesai')}
+            className={`flex w-full min-h-[42px] items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors ${
+              activeMenu === 'ritase-selesai'
+                ? 'bg-emerald-700 text-white'
+                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+            }`}
+          >
+            <span className="flex items-center gap-3">
+              <Archive className="h-4 w-4 shrink-0" />
+              <span>Ritase Selesai</span>
+            </span>
+            <span className="font-mono text-xs opacity-80">{completedRitaseCount}</span>
+          </button>
+
+          {/* 5. Cetak Rincian Pembayaran Vendor */}
           <button
             type="button"
             onClick={() => navigateTo('nota')}
@@ -664,7 +792,7 @@ export default function App() {
             <span>Cetak Nota Vendor</span>
           </button>
 
-          {/* 5. Cetak Tagihan ke Pusat */}
+          {/* 6. Cetak Tagihan Klien */}
           <button
             type="button"
             onClick={() => navigateTo('dashboard', 'tagihan-pusat')}
@@ -675,10 +803,10 @@ export default function App() {
             }`}
           >
             <Printer className="h-4 w-4 shrink-0" />
-            <span>Cetak Tagihan Pusat</span>
+            <span>Cetak Tagihan Klien</span>
           </button>
 
-          {/* 6. Master Data Vendor */}
+          {/* 7. Master Data Vendor */}
           <button
             type="button"
             onClick={() => navigateTo('vendor')}
@@ -697,12 +825,67 @@ export default function App() {
         </nav>
       </div>
 
-      {/* Arsip & Pengelolaan Data di bawah Sidebar */}
+      {/* Cloud Sync + Arsip & Pengelolaan Data di bawah Sidebar */}
       <div className="border-t border-slate-800 p-4 space-y-2">
+        {/* Status Akun Cloud Sync (HP Android ↔ PC) */}
+        <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-3 space-y-2">
+          {user ? (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-emerald-300">
+                  <Cloud className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{user.displayName || user.email || 'Cloud Aktif'}</span>
+                </div>
+                <span className="font-mono text-[10px] text-slate-400 shrink-0">
+                  {syncStatus === 'syncing'
+                    ? 'Sync...'
+                    : syncStatus === 'error'
+                    ? 'Error'
+                    : 'Realtime'}
+                </span>
+              </div>
+              {user.email && (
+                <div className="truncate text-[10px] text-slate-500">{user.email}</div>
+              )}
+              <button
+                type="button"
+                onClick={handleGoogleSignOut}
+                className="flex w-full min-h-[32px] items-center justify-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:bg-slate-800"
+              >
+                <LogOut className="h-3 w-3" />
+                Keluar Akun Google
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+                <CloudOff className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                <span>Sinkronisasi HP &amp; PC</span>
+              </div>
+              <p className="text-[11px] leading-snug text-slate-400">
+                Masuk 1 akun Google agar data &amp; foto Surat Jalan sinkron otomatis.
+              </p>
+              <button
+                type="button"
+                disabled={authBusy || authLoading}
+                onClick={handleGoogleSignIn}
+                className="flex w-full min-h-[36px] items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+              >
+                {authBusy ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <LogIn className="h-3.5 w-3.5" />
+                )}
+                <span>{authBusy ? 'Menghubungkan...' : 'Masuk Google (Cloud)'}</span>
+              </button>
+            </>
+          )}
+        </div>
+
         <PWAInstallButton
           variant="sidebar"
           onInstalled={() =>
-            showToast('Aplikasi NiagaAngkut berhasil diinstall ke perangkat Anda!')
+            showToast('Aplikasi Smart Transportir berhasil diinstall ke perangkat Anda!')
           }
         />
 
@@ -786,15 +969,49 @@ export default function App() {
             </button>
 
             <span className="font-display text-lg font-bold tracking-tight text-slate-100 whitespace-nowrap">
-              NiagaAngkut
+              Smart Transportir
             </span>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {user ? (
+              <span
+                title={user.email || 'Cloud Sync Aktif'}
+                className={`hidden sm:inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                  syncStatus === 'error'
+                    ? 'border-rose-700 bg-rose-950/70 text-rose-300'
+                    : syncStatus === 'syncing'
+                    ? 'border-blue-700 bg-blue-950/70 text-blue-300'
+                    : 'border-emerald-700/80 bg-emerald-950/60 text-emerald-300'
+                }`}
+              >
+                <Cloud className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {syncStatus === 'syncing'
+                    ? 'Menyinkronkan...'
+                    : syncStatus === 'error'
+                    ? 'Sync Terkendala'
+                    : 'Cloud Realtime'}
+                </span>
+              </span>
+            ) : (
+              !authLoading && (
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={handleGoogleSignIn}
+                  className="hidden sm:inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+                >
+                  <Cloud className="h-3.5 w-3.5 text-blue-400" />
+                  <span>{authBusy ? 'Menghubungkan...' : 'Sync Google'}</span>
+                </button>
+              )
+            )}
+
             <PWAInstallButton
               variant="header"
               onInstalled={() =>
-                showToast('Aplikasi NiagaAngkut berhasil diinstall ke perangkat Anda!')
+                showToast('Aplikasi Smart Transportir berhasil diinstall ke perangkat Anda!')
               }
             />
 
@@ -832,7 +1049,7 @@ export default function App() {
               onClick={() => setSidebarOpenMobile(false)}
               aria-hidden="true"
             />
-            <aside className="relative z-10 h-full w-72 max-w-[85vw] border-r border-slate-800 bg-slate-900 shadow-2xl">
+            <aside className="relative z-10 h-full w-72 max-w-[85vw] border-r border-slate-800 bg-slate-900 shadow-2xl overflow-y-auto">
               {sidebarContent}
             </aside>
           </div>
@@ -840,13 +1057,48 @@ export default function App() {
 
         {/* Main Content */}
         <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-6xl">
+          <div className="mx-auto max-w-6xl space-y-5">
+            {cloudEmptyWithLocalData && !syncBannerDismissed && (
+              <div className="no-print flex flex-col gap-3 rounded-xl border border-blue-700/70 bg-blue-950/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="text-xs leading-relaxed text-blue-100">
+                  <strong className="font-semibold text-white">
+                    Data lokal ditemukan ({db.vendors.length} vendor, {db.ritase.length} ritase).
+                  </strong>{' '}
+                  Akun Google Cloud Anda masih kosong. Unggah data lokal ke Cloud agar bisa diakses realtime dari HP Android dan Laptop.
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={uploadingLocalCloud}
+                    onClick={handleUploadLocalToCloud}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+                  >
+                    {uploadingLocalCloud ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Cloud className="h-3.5 w-3.5" />
+                    )}
+                    {uploadingLocalCloud ? 'Mengunggah...' : 'Upload ke Cloud Sekarang'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSyncBannerDismissed(true)}
+                    className="inline-flex min-h-[36px] items-center rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800"
+                  >
+                    Nanti Saja
+                  </button>
+                </div>
+              </div>
+            )}
+
             {activeMenu === 'dashboard' && (
               <DashboardTab
                 vendors={db.vendors}
                 ritase={db.ritase}
                 notaAdjustments={db.notaAdjustments || {}}
                 subMenu={dashboardSubMenu}
+                appSettings={appSettings}
+                onUpdateAppSettings={updateAppSettings}
                 onChangeSubMenu={(sub) => setDashboardSubMenu(sub)}
                 onGoToVendorNota={(vId) => {
                   setNotaVendorId(vId);
@@ -873,6 +1125,7 @@ export default function App() {
                 editingRitase={editingRitase}
                 onAddRitase={addRitase}
                 onUpdateRitase={updateRitase}
+                onOpenSjPhotos={openSjPhotosModal}
                 onCancelEdit={() => setEditingRitase(null)}
                 onGoToDaftar={() => navigateTo('daftar-ritase')}
                 onGoToVendors={() => navigateTo('vendor')}
@@ -882,6 +1135,7 @@ export default function App() {
 
             {activeMenu === 'daftar-ritase' && (
               <DaftarRitaseView
+                mode="active"
                 vendors={db.vendors}
                 ritase={db.ritase}
                 initialSjFilter={ritaseSjFilter}
@@ -893,6 +1147,31 @@ export default function App() {
                   setEditingRitase(r);
                   setActiveMenu('tambah-ritase');
                 }}
+                onOpenSjPhotos={openSjPhotosModal}
+                onUpdateTimbangan={updateRitaseTimbangan}
+                onDeleteRitase={deleteRitase}
+                onToggleDocStatus={toggleDocStatus}
+                onToggleVendorPaymentStatus={toggleVendorPaymentStatus}
+                onTogglePusatPaymentStatus={togglePusatPaymentStatus}
+                onNotify={showToast}
+              />
+            )}
+
+            {activeMenu === 'ritase-selesai' && (
+              <DaftarRitaseView
+                mode="completed"
+                vendors={db.vendors}
+                ritase={db.ritase}
+                initialSjFilter="all"
+                onGoToTambah={() => {
+                  setEditingRitase(null);
+                  navigateTo('tambah-ritase');
+                }}
+                onEditRitase={(r) => {
+                  setEditingRitase(r);
+                  setActiveMenu('tambah-ritase');
+                }}
+                onOpenSjPhotos={openSjPhotosModal}
                 onUpdateTimbangan={updateRitaseTimbangan}
                 onDeleteRitase={deleteRitase}
                 onToggleDocStatus={toggleDocStatus}
@@ -908,6 +1187,10 @@ export default function App() {
                 ritase={db.ritase}
                 notaAdjustments={db.notaAdjustments || {}}
                 selectedVendorIdProp={notaVendorId}
+                preferredPrinter={appSettings.preferredPrinter}
+                onSelectPrinter={(printerName) =>
+                  updateAppSettings({ preferredPrinter: printerName })
+                }
                 onUpdateNotaAdjustment={updateNotaAdjustment}
                 onMarkMultipleLunas={markMultipleRitaseLunas}
                 onNotify={showToast}
@@ -939,7 +1222,7 @@ export default function App() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-base font-semibold text-slate-100">
-                  Backup Data NiagaAngkut
+                  Backup Data Smart Transportir
                 </h3>
                 <p className="mt-1 text-xs text-slate-400">
                   Saat ini tersimpan {db.vendors.length} vendor &amp; {db.ritase.length} ritase.
@@ -1056,7 +1339,7 @@ export default function App() {
             )}
 
             <p className="text-[11px] leading-relaxed text-slate-400">
-              Di HP Android, file tersimpan ke folder <strong className="text-slate-200">Documents/NiagaAngkut/</strong> atau dapat langsung dikirim ke WhatsApp / Google Drive / File Manager lewat tombol Bagikan.
+              Di HP Android, file tersimpan ke folder <strong className="text-slate-200">Documents/SmartTransportir/</strong> atau dapat langsung dikirim ke WhatsApp / Google Drive / File Manager lewat tombol Bagikan.
             </p>
           </div>
         </div>
@@ -1143,7 +1426,7 @@ export default function App() {
                 rows={3}
                 value={restoreText}
                 onChange={(e) => setRestoreText(e.target.value)}
-                placeholder='{"app":"NiagaAngkut","version":2,...}'
+                placeholder='{"app":"Smart Transportir","version":2,...}'
                 className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 font-mono text-[11px] text-slate-100 placeholder:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               />
               <button
@@ -1203,6 +1486,23 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* Modal Foto Surat Jalan per Ritase */}
+      <SjPhotoModal
+        ritase={photoModalRitase}
+        vendorName={
+          photoModalRitase
+            ? db.vendors.find((v) => v.id === photoModalRitase.vendorId)?.name || 'Vendor'
+            : ''
+        }
+        photos={photoModalList}
+        loading={photoModalLoading}
+        onClose={() => setPhotoModalRitaseId(null)}
+        onUploadFiles={handleUploadSjPhotos}
+        onDeletePhoto={handleDeleteSjPhoto}
+        onMarkDocLengkap={markDocLengkap}
+        onNotify={showToast}
+      />
 
       <OfflineIndicator />
 

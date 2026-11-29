@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Plus, Save, Sparkles } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Camera, Plus, Save, Sparkles } from 'lucide-react';
 import {
   DocStatus,
   PusatPaymentStatus,
@@ -20,8 +20,9 @@ interface TambahRitaseViewProps {
   vendors: Vendor[];
   ritase: Ritase[];
   editingRitase: Ritase | null;
-  onAddRitase: (payload: Omit<Ritase, 'id' | 'createdAt' | 'updatedAt'>) => void;
+  onAddRitase: (payload: Omit<Ritase, 'id' | 'createdAt' | 'updatedAt'>) => Ritase | void;
   onUpdateRitase: (id: string, payload: Omit<Ritase, 'id' | 'createdAt' | 'updatedAt'>) => void;
+  onOpenSjPhotos?: (r: Ritase) => void;
   onCancelEdit: () => void;
   onGoToDaftar: () => void;
   onGoToVendors: () => void;
@@ -101,6 +102,7 @@ export function TambahRitaseView({
   editingRitase,
   onAddRitase,
   onUpdateRitase,
+  onOpenSjPhotos,
   onCancelEdit,
   onGoToDaftar,
   onGoToVendors,
@@ -334,8 +336,7 @@ export function TambahRitaseView({
     }));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitRitase = (openPhotosAfter: boolean) => {
     if (!form.vendorId) {
       onNotify('Silakan tambahkan Vendor terlebih dahulu di menu Master Data Vendor.');
       return;
@@ -387,12 +388,24 @@ export function TambahRitaseView({
     if (editingRitase) {
       onUpdateRitase(editingRitase.id, payload);
       onNotify(`Ritase ${payload.nopol} (${payload.jenisMuatan}) berhasil diperbarui.`);
-      onGoToDaftar();
+      if (openPhotosAfter && onOpenSjPhotos) {
+        onOpenSjPhotos({ ...editingRitase, ...payload });
+      } else {
+        onGoToDaftar();
+      }
     } else {
-      onAddRitase(payload);
+      const created = onAddRitase(payload);
       onNotify(`Ritase baru ${payload.nopol} (${payload.jenisMuatan}) berhasil disimpan.`);
       setForm(createInitialFormState(form.vendorId));
+      if (openPhotosAfter && created && onOpenSjPhotos) {
+        onOpenSjPhotos(created);
+      }
     }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    submitRitase(false);
   };
 
   const priceWarning =
@@ -1135,16 +1148,28 @@ export function TambahRitaseView({
 
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-800 pt-4">
           {editingRitase ? (
-            <button
-              type="button"
-              onClick={() => {
-                onCancelEdit();
-                onGoToDaftar();
-              }}
-              className="inline-flex min-h-[42px] items-center justify-center rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800"
-            >
-              Batal Edit
-            </button>
+            <>
+              {onOpenSjPhotos && (
+                <button
+                  type="button"
+                  onClick={() => onOpenSjPhotos(editingRitase)}
+                  className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg border border-blue-700 bg-blue-950/70 px-4 py-2 text-sm font-semibold text-blue-200 hover:bg-blue-900/60"
+                >
+                  <Camera className="h-4 w-4" />
+                  Foto SJ ({editingRitase.sjPhotoCount || 0})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  onCancelEdit();
+                  onGoToDaftar();
+                }}
+                className="inline-flex min-h-[42px] items-center justify-center rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800"
+              >
+                Batal Edit
+              </button>
+            </>
           ) : (
             <button
               type="button"
@@ -1152,6 +1177,17 @@ export function TambahRitaseView({
               className="inline-flex min-h-[42px] items-center justify-center rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800"
             >
               Reset Form
+            </button>
+          )}
+
+          {!editingRitase && onOpenSjPhotos && (
+            <button
+              type="button"
+              onClick={() => submitRitase(true)}
+              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg border border-emerald-700 bg-emerald-950/70 px-4 py-2 text-sm font-semibold text-emerald-200 transition-colors hover:bg-emerald-900/60"
+            >
+              <Camera className="h-4 w-4" />
+              Simpan &amp; Foto SJ
             </button>
           )}
 

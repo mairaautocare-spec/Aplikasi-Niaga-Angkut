@@ -1,4 +1,4 @@
-name: Build File APK Android (NiagaAngkut)
+name: Build File APK Android (Smart Transportir)
 
 on:
   push:
@@ -135,33 +135,33 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: Siapkan file NiagaAngkut.apk
+      - name: Siapkan file SmartTransportir.apk
         run: |
           APK_PATH="android/app/build/outputs/apk/debug/app-debug.apk"
           if [ ! -f "$APK_PATH" ]; then
             echo "Error: File APK tidak ditemukan di $APK_PATH"
             exit 1
           fi
-          cp "$APK_PATH" NiagaAngkut.apk
-          ls -lh NiagaAngkut.apk
+          cp "$APK_PATH" SmartTransportir.apk
+          ls -lh SmartTransportir.apk
 
       - name: Upload File APK ke Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: NiagaAngkut-APK
-          path: NiagaAngkut.apk
+          name: SmartTransportir-APK
+          path: SmartTransportir.apk
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish NiagaAngkut.apk ke GitHub Release
+      - name: Publish SmartTransportir.apk ke GitHub Release
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if gh release view latest-apk >/dev/null 2>&1; then
-            gh release upload latest-apk NiagaAngkut.apk --clobber
+            gh release upload latest-apk SmartTransportir.apk --clobber
           else
-            gh release create latest-apk NiagaAngkut.apk \
-              --title "NiagaAngkut Android APK" \
-              --notes "Tap file NiagaAngkut.apk di bawah ini untuk langsung download dan install di HP Android."
+            gh release create latest-apk SmartTransportir.apk \
+              --title "Smart Transportir Android APK" \
+              --notes "Tap file SmartTransportir.apk di bawah ini untuk langsung download dan install di HP Android."
           fi

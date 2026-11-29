@@ -71,6 +71,11 @@
     max-width: 100% !important;
     background: #ffffff !important;
     color: #000000 !important;
+    overflow: visible !important;
+  }
+
+  .overflow-x-auto {
+    overflow: visible !important;
   }
 
   .print-table {

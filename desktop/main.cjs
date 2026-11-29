@@ -31,9 +31,29 @@ function resolveStartTarget() {
   return { type: 'file', value: fallbackDistPath };
 }
 
+function isAuthPopupUrl(rawUrl) {
+  if (!rawUrl || rawUrl === 'about:blank') return true;
+  try {
+    const u = new URL(rawUrl);
+    const host = u.hostname.toLowerCase();
+    return (
+      host === 'accounts.google.com' ||
+      host.endsWith('.firebaseapp.com') ||
+      host.endsWith('.web.app') ||
+      host.endsWith('.googleapis.com') ||
+      host === 'apis.google.com'
+    );
+  } catch {
+    return false;
+  }
+}
+
 async function saveCurrentPageAsPdf(win, defaultFileName) {
   if (!win) return { canceled: true };
-  const safeName = (defaultFileName || 'NiagaAngkut-Dokumen.pdf').replace(/[<>:"/\\|?*]+/g, '-');
+  const safeName = (defaultFileName || 'SmartTransportir-Dokumen.pdf').replace(
+    /[<>:"/\\|?*]+/g,
+    '-'
+  );
   const { canceled, filePath } = await dialog.showSaveDialog(win, {
     title: 'Simpan Dokumen PDF',
     defaultPath: path.join(app.getPath('documents'), safeName),
@@ -65,7 +85,12 @@ function createApplicationMenu() {
           accelerator: 'CmdOrCtrl+P',
           click: () => {
             if (mainWindow) {
-              mainWindow.webContents.print({ silent: false, printBackground: true });
+              mainWindow.webContents.print({
+                silent: false,
+                printBackground: true,
+                landscape: true,
+                pageSize: 'A4',
+              });
             }
           },
         },
@@ -74,7 +99,7 @@ function createApplicationMenu() {
           accelerator: 'CmdOrCtrl+Shift+P',
           click: () => {
             if (mainWindow) {
-              saveCurrentPageAsPdf(mainWindow, 'NiagaAngkut-Dokumen.pdf').catch(() => {});
+              saveCurrentPageAsPdf(mainWindow, 'SmartTransportir-Dokumen.pdf').catch(() => {});
             }
           },
         },
@@ -118,15 +143,38 @@ function createApplicationMenu() {
   Menu.setApplicationMenu(menu);
 }
 
-ipcMain.handle('niaga:print-page', async (event) => {
+ipcMain.handle('niaga:get-printers', async (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+  if (!win) return [];
+  try {
+    const printers = await win.webContents.getPrintersAsync();
+    return (printers || []).map((p) => ({
+      name: p.name,
+      displayName: p.displayName || p.name,
+      isDefault: Boolean(p.isDefault),
+      status: p.status,
+    }));
+  } catch {
+    return [];
+  }
+});
+
+ipcMain.handle('niaga:print-page', async (event, options = {}) => {
   const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
   if (!win) return { success: false, reason: 'No active window' };
+
+  const deviceName =
+    options && typeof options.deviceName === 'string' ? options.deviceName.trim() : '';
+  const silent = Boolean(options && options.silent && deviceName);
 
   return new Promise((resolve) => {
     win.webContents.print(
       {
-        silent: false,
+        silent,
         printBackground: true,
+        landscape: true,
+        pageSize: 'A4',
+        ...(deviceName ? { deviceName } : {}),
       },
       (success, failureReason) => {
         resolve({ success, reason: failureReason || '' });
@@ -144,7 +192,7 @@ ipcMain.handle('niaga:save-file', async (event, payload) => {
   const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
   if (!win) return { canceled: true };
 
-  const rawName = (payload && payload.defaultFileName) || 'backup-niagaangkut.json';
+  const rawName = (payload && payload.defaultFileName) || 'backup-smarttransportir.json';
   const safeName = String(rawName).replace(/[<>:"/\\|?*]+/g, '-');
   const content = String((payload && payload.content) || '');
   const filterName = (payload && payload.filterName) || 'File Backup JSON';
@@ -179,7 +227,7 @@ function createWindow() {
     minHeight: 680,
     center: true,
     show: false,
-    title: 'NiagaAngkut — Pendataan & Nota Transportasi Curah',
+    title: 'Smart Transportir — Operasional & Nota Transportasi Curah',
     backgroundColor: '#020617',
     autoHideMenuBar: true,
     ...(hasIcon ? { icon: iconPath } : {}),
@@ -197,8 +245,25 @@ function createWindow() {
     mainWindow.show();
   });
 
-  // Buka tautan eksternal di browser default PC, bukan di dalam aplikasi
+  // Izinkan popup login Google Firebase Auth di jendela internal, buka link luar lainnya di browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (isAuthPopupUrl(url)) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          width: 520,
+          height: 680,
+          center: true,
+          autoHideMenuBar: true,
+          parent: mainWindow || undefined,
+          webPreferences: {
+            contextIsolation: true,
+            nodeIntegration: false,
+            sandbox: true,
+          },
+        },
+      };
+    }
     if (url.startsWith('http://') || url.startsWith('https://')) {
       shell.openExternal(url);
     }

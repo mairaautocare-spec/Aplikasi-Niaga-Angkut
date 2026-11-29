@@ -2,6 +2,7 @@ export type MainMenuId =
   | 'dashboard'
   | 'tambah-ritase'
   | 'daftar-ritase'
+  | 'ritase-selesai'
   | 'nota'
   | 'vendor';
 
@@ -39,7 +40,7 @@ export interface Ritase {
   lokasiBongkar: string;
   beratMuatKg: number; // 0 jika belum timbang muat
   beratBongkarKg: number; // 0 jika belum timbang bongkar
-  hargaPusatPerKg: number; // Harga dari Pusat (lebih tinggi)
+  hargaPusatPerKg: number; // Harga dari Klien/Pusat (lebih tinggi)
   hargaJualVendorPerKg: number; // Harga jual ke vendor / OA vendor (lebih murah)
   uangJalan: number; // Uang Jalan / DP awal (Rp)
   sumberUangJalan?: SumberUangJalan; // 'Broker' (default) atau 'Pusat'
@@ -48,12 +49,28 @@ export interface Ritase {
   biayaKartuGto?: number; // Potongan registrasi / isi kartu GTO yang ditagihkan ke vendor (Rp)
   toleransiSusutPersen?: number; // Batas toleransi susut pabrik (%) - default 0.3
   hargaClaimSusutPerKg?: number; // Harga barang per Kg untuk claim susut bila melebihi toleransi (Rp)
+  sjPhotoCount?: number; // Jumlah foto Surat Jalan terlampir
   docStatus: DocStatus;
   vendorPaymentStatus: VendorPaymentStatus;
   pusatPaymentStatus: PusatPaymentStatus;
   paidAt?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface RitasePhoto {
+  id: string;
+  ritaseId: string;
+  dataUrl: string;
+  fileName: string;
+  caption?: string;
+  createdAt: string;
+}
+
+export interface AppSettings {
+  companyName?: string;
+  defaultClientName?: string;
+  preferredPrinter?: string;
 }
 
 export interface NotaAdjustment {
@@ -79,7 +96,7 @@ export interface RitaseMetrics {
   susutPersen: number;
   jumlahOngkosVendor: number; // Berat Bongkar x Harga Jual ke Vendor (0 jika belum bongkar)
   tagihanBrutoPusat: number; // Berat Bongkar x Harga Pusat (0 jika belum bongkar)
-  tagihanPusat: number; // Sisa tagihan ke Pusat (Bruto - UJ Pusat jika sumberUangJalan === 'Pusat')
+  tagihanPusat: number; // Sisa tagihan (Bruto - UJ Pusat jika sumberUangJalan === 'Pusat')
   uangJalan: number;
   uangJalanBroker: number;
   uangJalanPusat: number;

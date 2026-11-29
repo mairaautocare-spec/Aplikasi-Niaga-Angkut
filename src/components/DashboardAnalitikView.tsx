@@ -1,27 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  BarChart3,
+  CheckCircle2,
+  Clock3,
+  PieChart as PieChartIcon,
   RotateCcw,
   Scale,
   TrendingUp,
   Truck,
   Wallet,
 } from 'lucide-react';
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ComposedChart,
-  Legend,
-  Line,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { NotaAdjustment, Ritase, Vendor } from '../types/transport';
 import {
   computeRitaseClaimInfo,
@@ -29,6 +18,7 @@ import {
   formatRibuan,
   formatRp,
   formatTanggalPendek,
+  isRitaseTakeProfit,
 } from '../utils/formatters';
 
 interface DashboardAnalitikViewProps {
@@ -47,9 +37,17 @@ type SortMetric =
   | 'tonase-desc'
   | 'claim-desc';
 type StatusScope = 'selesai' | 'all';
-type FinanceChartMode = 'profit' | 'comparison';
-type ClaimChartMode = 'kg' | 'rp';
+type ProfitDonutMode = 'status' | 'vendor' | 'margin';
+type VolumeDonutMode = 'vendor' | 'commodity';
+type ClaimDonutMode = 'ratio' | 'vendor';
 type VendorRankSort = 'profit' | 'tonase' | 'claim';
+
+interface DonutSlice {
+  name: string;
+  value: number;
+  color: string;
+  extra?: string;
+}
 
 interface PeriodBucket {
   key: string;
@@ -65,6 +63,8 @@ interface PeriodBucket {
   tagihanNetPusat: number;
   ongkosVendor: number;
   profit: number;
+  takeProfit: number;
+  profitOnTheGo: number;
   susutAktualKg: number;
   susutDalamToleransiKg: number;
   susutKenaClaimKg: number;
@@ -76,6 +76,17 @@ interface PeriodBucket {
   belumBayarPusatRp: number;
   belumLunasVendorRp: number;
 }
+
+const CHART_PALETTE = [
+  '#10b981', // emerald
+  '#3b82f6', // blue
+  '#0ea5e9', // sky
+  '#f59e0b', // amber
+  '#8b5cf6', // violet
+  '#ec4899', // pink
+  '#14b8a6', // teal
+  '#f97316', // orange
+];
 
 function parseIsoParts(iso: string): { y: number; m: number; d: number } | null {
   const parts = iso.split('-');
@@ -182,7 +193,7 @@ function getBucketMeta(isoDate: string, granularity: Granularity): {
   };
 }
 
-function formatAxisRp(val: number): string {
+function formatCompactRp(val: number): string {
   const abs = Math.abs(val);
   const sign = val < 0 ? '-' : '';
   if (abs >= 1_000_000_000) {
@@ -205,48 +216,194 @@ function formatTon(kg: number): string {
   });
 }
 
-interface CustomTooltipPayloadItem {
-  name?: string;
-  value?: number;
-  color?: string;
-  dataKey?: string;
-  payload?: PeriodBucket;
+function groupTopSlices(
+  raw: Array<{ name: string; value: number; extra?: string }>,
+  maxSlices = 6
+): DonutSlice[] {
+  const positive = raw.filter((item) => item.value > 0).sort((a, b) => b.value - a.value);
+  if (positive.length <= maxSlices) {
+    return positive.map((item, idx) => ({
+      ...item,
+      color: CHART_PALETTE[idx % CHART_PALETTE.length],
+    }));
+  }
+
+  const head = positive.slice(0, maxSlices - 1);
+  const tail = positive.slice(maxSlices - 1);
+  const otherSum = tail.reduce((acc, item) => acc + item.value, 0);
+
+  const slices: DonutSlice[] = head.map((item, idx) => ({
+    ...item,
+    color: CHART_PALETTE[idx % CHART_PALETTE.length],
+  }));
+
+  if (otherSum > 0) {
+    slices.push({
+      name: `Lainnya (${tail.length})`,
+      value: otherSum,
+      color: '#64748b',
+    });
+  }
+  return slices;
 }
 
-function ChartTooltipCard({
+interface PieTooltipPayloadItem {
+  name?: string;
+  value?: number;
+  payload?: DonutSlice;
+}
+
+function DonutTooltipCard({
   active,
   payload,
-  formatter,
+  total,
+  valueFormatter,
 }: {
   active?: boolean;
-  payload?: CustomTooltipPayloadItem[];
-  formatter: (item: CustomTooltipPayloadItem) => string;
+  payload?: PieTooltipPayloadItem[];
+  total: number;
+  valueFormatter: (value: number) => string;
 }) {
   if (!active || !payload || payload.length === 0) return null;
-  const bucket = payload[0]?.payload;
+  const item = payload[0];
+  const val = Number(item?.value || 0);
+  const pct = total > 0 ? ((val / total) * 100).toFixed(1).replace('.', ',') : '0,0';
+
   return (
-    <div className="rounded-lg border border-slate-700 bg-slate-950/95 px-3 py-2.5 text-xs shadow-xl">
-      <div className="font-semibold text-slate-100">{bucket?.fullLabel || ''}</div>
-      {bucket && (
-        <div className="mt-0.5 text-[11px] text-slate-400 font-mono tabular-nums">
-          {bucket.totalRitase} ritase · {formatRibuan(bucket.totalTonaseKg)} Kg
-        </div>
+    <div className="rounded-lg border border-slate-700 bg-slate-950/95 px-3 py-2 text-xs shadow-xl">
+      <div className="flex items-center gap-2 font-semibold text-slate-100">
+        <span
+          className="inline-block h-2.5 w-2.5 rounded-full shrink-0"
+          style={{ backgroundColor: item.payload?.color || '#3b82f6' }}
+        />
+        <span>{item.name}</span>
+      </div>
+      <div className="mt-1 font-mono font-bold text-slate-100 tabular-nums">
+        {valueFormatter(val)}{' '}
+        <span className="font-normal text-slate-400">({pct}%)</span>
+      </div>
+      {item.payload?.extra && (
+        <div className="mt-0.5 text-[11px] text-slate-400">{item.payload.extra}</div>
       )}
-      <div className="mt-2 space-y-1 border-t border-slate-800 pt-1.5">
-        {payload.map((entry, idx) => (
-          <div key={`${entry.dataKey}-${idx}`} className="flex items-center justify-between gap-4">
-            <span className="flex items-center gap-1.5 text-slate-300">
-              <span
-                className="inline-block h-2 w-2 rounded-xs shrink-0"
-                style={{ backgroundColor: entry.color || '#3b82f6' }}
-              />
-              {entry.name}
-            </span>
-            <span className="font-mono font-semibold text-slate-100 tabular-nums">
-              {formatter(entry)}
-            </span>
-          </div>
-        ))}
+    </div>
+  );
+}
+
+function DonutChartPanel({
+  slices,
+  centerTitle,
+  centerValue,
+  valueFormatter,
+  emptyTitle,
+  emptySubtitle,
+  emptyPositive,
+}: {
+  slices: DonutSlice[];
+  centerTitle: string;
+  centerValue: string;
+  valueFormatter: (value: number) => string;
+  emptyTitle: string;
+  emptySubtitle: string;
+  emptyPositive?: boolean;
+}) {
+  const positiveSlices = slices.filter((s) => s.value > 0);
+  const total = positiveSlices.reduce((sum, s) => sum + s.value, 0);
+
+  if (positiveSlices.length === 0 || total <= 0) {
+    return (
+      <div
+        className={`mt-4 flex min-h-[240px] flex-col items-center justify-center rounded-xl border px-4 py-8 text-center ${
+          emptyPositive
+            ? 'border-emerald-800/60 bg-emerald-950/20'
+            : 'border-dashed border-slate-800 bg-slate-950/40'
+        }`}
+      >
+        {emptyPositive ? (
+          <CheckCircle2 className="h-9 w-9 text-emerald-400" />
+        ) : (
+          <PieChartIcon className="h-9 w-9 text-slate-600" />
+        )}
+        <div
+          className={`mt-2.5 text-sm font-semibold ${
+            emptyPositive ? 'text-emerald-300' : 'text-slate-200'
+          }`}
+        >
+          {emptyTitle}
+        </div>
+        <p className="mt-1 max-w-sm text-xs text-slate-400">{emptySubtitle}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-4 grid grid-cols-1 items-center gap-4 sm:grid-cols-[220px_1fr]">
+      <div className="relative h-[220px] w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart>
+            <Pie
+              data={positiveSlices}
+              dataKey="value"
+              nameKey="name"
+              cx="50%"
+              cy="50%"
+              innerRadius={60}
+              outerRadius={92}
+              paddingAngle={positiveSlices.length > 1 ? 3 : 0}
+              stroke="#0f172a"
+              strokeWidth={2}
+            >
+              {positiveSlices.map((entry) => (
+                <Cell key={entry.name} fill={entry.color} />
+              ))}
+            </Pie>
+            <Tooltip
+              content={
+                <DonutTooltipCard total={total} valueFormatter={valueFormatter} />
+              }
+            />
+          </PieChart>
+        </ResponsiveContainer>
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-4">
+          <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+            {centerTitle}
+          </span>
+          <span className="mt-0.5 font-mono text-sm font-bold text-slate-100 tabular-nums">
+            {centerValue}
+          </span>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        {positiveSlices.map((slice) => {
+          const pct = total > 0 ? (slice.value / total) * 100 : 0;
+          return (
+            <div
+              key={slice.name}
+              className="flex items-center justify-between gap-3 rounded-lg border border-slate-800/80 bg-slate-950/60 px-3 py-2 text-xs"
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <span
+                  className="h-2.5 w-2.5 rounded-full shrink-0"
+                  style={{ backgroundColor: slice.color }}
+                />
+                <div className="min-w-0">
+                  <div className="truncate font-medium text-slate-200">{slice.name}</div>
+                  {slice.extra && (
+                    <div className="truncate text-[10px] text-slate-400">{slice.extra}</div>
+                  )}
+                </div>
+              </div>
+              <div className="text-right font-mono tabular-nums shrink-0">
+                <div className="font-semibold text-slate-100">
+                  {valueFormatter(slice.value)}
+                </div>
+                <div className="text-[10px] text-slate-400">
+                  {pct.toFixed(1).replace('.', ',')}%
+                </div>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -265,8 +422,9 @@ export function DashboardAnalitikView({
   const [statusScope, setStatusScope] = useState<StatusScope>('selesai');
   const [dateFrom, setDateFrom] = useState<string>('');
   const [dateTo, setDateTo] = useState<string>('');
-  const [financeMode, setFinanceMode] = useState<FinanceChartMode>('profit');
-  const [claimMode, setClaimMode] = useState<ClaimChartMode>('kg');
+  const [profitMode, setProfitMode] = useState<ProfitDonutMode>('status');
+  const [volumeMode, setVolumeMode] = useState<VolumeDonutMode>('vendor');
+  const [claimMode, setClaimMode] = useState<ClaimDonutMode>('ratio');
   const [vendorRankSort, setVendorRankSort] = useState<VendorRankSort>('profit');
 
   const vendorMap = useMemo(() => {
@@ -306,6 +464,8 @@ export function DashboardAnalitikView({
         ritaseCount: number;
         tonaseKg: number;
         profit: number;
+        takeProfit: number;
+        profitOnTheGo: number;
         susutKenaClaimKg: number;
         claimSusutRp: number;
         unpaidVendorRp: number;
@@ -329,7 +489,12 @@ export function DashboardAnalitikView({
     let tagihanNetPusat = 0;
     let ongkosVendor = 0;
     let profit = 0;
+    let takeProfit = 0;
+    let takeProfitCount = 0;
+    let profitOnTheGo = 0;
+    let profitOnTheGoCount = 0;
     let susutAktualKg = 0;
+    let susutDalamToleransiKg = 0;
     let susutKenaClaimKg = 0;
     let claimSusutRp = 0;
     let ritaseKenaClaim = 0;
@@ -360,6 +525,8 @@ export function DashboardAnalitikView({
           tagihanNetPusat: 0,
           ongkosVendor: 0,
           profit: 0,
+          takeProfit: 0,
+          profitOnTheGo: 0,
           susutAktualKg: 0,
           susutDalamToleransiKg: 0,
           susutKenaClaimKg: 0,
@@ -378,6 +545,15 @@ export function DashboardAnalitikView({
       const inToleranceKg = Math.max(0, claim.susutAktualKg - claim.susutKenaClaimKg);
       const pusatTf = m.sumberUangJalan === 'Pusat' ? m.uangJalanVendor : 0;
 
+      // Claim susut aktif hanya dihitung selama vendor BELUM LUNAS.
+      // Jika sudah Lunas, claim otomatis hilang dari dashboard.
+      const isActiveClaim = r.vendorPaymentStatus === 'Belum Lunas';
+      const activeClaimKg = isActiveClaim ? claim.susutKenaClaimKg : 0;
+      const activeClaimRp = isActiveClaim ? claim.claimSusutRp : 0;
+      const isTakeProfit = isRitaseTakeProfit(r);
+      const ritaseTakeProfit = isTakeProfit ? m.keuntungan : 0;
+      const ritaseOnTheGo = m.isSelesaiBongkar && !isTakeProfit ? m.keuntungan : 0;
+
       b.totalRitase += 1;
       if (m.isSelesaiBongkar) b.selesaiRitase += 1;
       else b.belumSelesaiRitase += 1;
@@ -389,12 +565,14 @@ export function DashboardAnalitikView({
       b.tagihanNetPusat += m.tagihanPusat;
       b.ongkosVendor += m.jumlahOngkosVendor;
       b.profit += m.keuntungan;
+      b.takeProfit += ritaseTakeProfit;
+      b.profitOnTheGo += ritaseOnTheGo;
 
       b.susutAktualKg += claim.susutAktualKg;
       b.susutDalamToleransiKg += Math.round(inToleranceKg);
-      b.susutKenaClaimKg += Math.round(claim.susutKenaClaimKg * 10) / 10;
-      b.claimSusutRp += claim.claimSusutRp;
-      if (claim.kenaClaim) b.ritaseKenaClaim += 1;
+      b.susutKenaClaimKg += Math.round(activeClaimKg * 10) / 10;
+      b.claimSusutRp += activeClaimRp;
+      if (isActiveClaim && claim.kenaClaim) b.ritaseKenaClaim += 1;
 
       b.ujBroker += m.uangJalanBroker;
       b.ujPusatTransfer += pusatTf;
@@ -410,8 +588,18 @@ export function DashboardAnalitikView({
       }
 
       totalRitase += 1;
-      if (m.isSelesaiBongkar) selesaiRitase += 1;
-      else belumSelesaiRitase += 1;
+      if (m.isSelesaiBongkar) {
+        selesaiRitase += 1;
+        if (isTakeProfit) {
+          takeProfit += m.keuntungan;
+          takeProfitCount += 1;
+        } else {
+          profitOnTheGo += m.keuntungan;
+          profitOnTheGoCount += 1;
+        }
+      } else {
+        belumSelesaiRitase += 1;
+      }
       if (r.docStatus === 'SJ & Tiket Timbang Belum Balik') sjBelumBalik += 1;
       totalTonaseKg += bKg;
       tagihanBrutoPusat += m.tagihanBrutoPusat;
@@ -419,9 +607,10 @@ export function DashboardAnalitikView({
       ongkosVendor += m.jumlahOngkosVendor;
       profit += m.keuntungan;
       susutAktualKg += claim.susutAktualKg;
-      susutKenaClaimKg += claim.susutKenaClaimKg;
-      claimSusutRp += claim.claimSusutRp;
-      if (claim.kenaClaim) ritaseKenaClaim += 1;
+      susutDalamToleransiKg += Math.round(inToleranceKg);
+      susutKenaClaimKg += activeClaimKg;
+      claimSusutRp += activeClaimRp;
+      if (isActiveClaim && claim.kenaClaim) ritaseKenaClaim += 1;
       ujBroker += m.uangJalanBroker;
       ujPusatTransfer += pusatTf;
       ujHoldBroker += m.uangJalanHoldBroker;
@@ -434,6 +623,8 @@ export function DashboardAnalitikView({
         ritaseCount: 0,
         tonaseKg: 0,
         profit: 0,
+        takeProfit: 0,
+        profitOnTheGo: 0,
         susutKenaClaimKg: 0,
         claimSusutRp: 0,
         unpaidVendorRp: 0,
@@ -441,8 +632,10 @@ export function DashboardAnalitikView({
       vRow.ritaseCount += 1;
       vRow.tonaseKg += bKg;
       vRow.profit += m.keuntungan;
-      vRow.susutKenaClaimKg += claim.susutKenaClaimKg;
-      vRow.claimSusutRp += claim.claimSusutRp;
+      vRow.takeProfit += ritaseTakeProfit;
+      vRow.profitOnTheGo += ritaseOnTheGo;
+      vRow.susutKenaClaimKg += activeClaimKg;
+      vRow.claimSusutRp += activeClaimRp;
       if (m.isSelesaiBongkar && r.vendorPaymentStatus === 'Belum Lunas') {
         vRow.unpaidVendorRp += m.sisaKewajibanVendor;
       }
@@ -529,10 +722,15 @@ export function DashboardAnalitikView({
         tagihanNetPusat,
         ongkosVendor,
         profit,
+        takeProfit,
+        takeProfitCount,
+        profitOnTheGo,
+        profitOnTheGoCount,
         marginPersen,
         avgProfitPerRitase,
         avgTonasePerRitase,
         susutAktualKg,
+        susutDalamToleransiKg,
         susutKenaClaimKg,
         claimSusutRp,
         ritaseKenaClaim,
@@ -548,6 +746,127 @@ export function DashboardAnalitikView({
       routeStats: sortedRoutes,
     };
   }, [filteredRitase, notaAdjustments, granularity, sortMetric, vendorMap, vendorRankSort]);
+
+  // Donut Chart 1: Profit
+  const profitDonutSlices: DonutSlice[] = useMemo(() => {
+    if (profitMode === 'status') {
+      return [
+        {
+          name: 'Take Profit (Sudah Cair)',
+          value: Math.max(0, totals.takeProfit),
+          color: '#10b981',
+          extra: `${totals.takeProfitCount} ritase lunas & terbayar`,
+        },
+        {
+          name: 'Profit On The Go (Berjalan)',
+          value: Math.max(0, totals.profitOnTheGo),
+          color: '#0ea5e9',
+          extra: `${totals.profitOnTheGoCount} ritase masih berjalan`,
+        },
+      ];
+    }
+    if (profitMode === 'margin') {
+      return [
+        {
+          name: 'Profit Bersih Broker',
+          value: Math.max(0, totals.profit),
+          color: '#10b981',
+          extra: `Margin ${totals.marginPersen.toFixed(1).replace('.', ',')}%`,
+        },
+        {
+          name: 'Ongkos Vendor',
+          value: Math.max(0, totals.ongkosVendor),
+          color: '#f59e0b',
+          extra: `${totals.selesaiRitase} ritase bongkar`,
+        },
+      ];
+    }
+    return groupTopSlices(
+      vendorStats.map((v) => ({
+        name: v.vendorName,
+        value: Math.max(0, v.profit),
+        extra: `${v.ritaseCount} ritase · ${formatTon(v.tonaseKg)} T`,
+      }))
+    );
+  }, [profitMode, totals, vendorStats]);
+
+  // Donut Chart 2: Tonase & Ritase
+  const volumeDonutSlices: DonutSlice[] = useMemo(() => {
+    if (volumeMode === 'commodity') {
+      return groupTopSlices(
+        commodityStats.map((c) => ({
+          name: c.name,
+          value: Math.max(0, c.tonaseKg),
+          extra: `${c.ritaseCount} ritase`,
+        }))
+      );
+    }
+    return groupTopSlices(
+      vendorStats.map((v) => ({
+        name: v.vendorName,
+        value: Math.max(0, v.tonaseKg),
+        extra: `${v.ritaseCount} ritase`,
+      }))
+    );
+  }, [volumeMode, commodityStats, vendorStats]);
+
+  // Donut Chart 3: Susut & Claim Aktif (hanya Belum Lunas)
+  const claimDonutSlices: DonutSlice[] = useMemo(() => {
+    if (claimMode === 'vendor') {
+      return groupTopSlices(
+        vendorStats
+          .filter((v) => v.claimSusutRp > 0 || v.susutKenaClaimKg > 0)
+          .map((v) => ({
+            name: v.vendorName,
+            value: v.claimSusutRp > 0 ? v.claimSusutRp : Math.round(v.susutKenaClaimKg),
+            extra: `${formatRibuan(v.susutKenaClaimKg)} Kg kena claim`,
+          }))
+      );
+    }
+
+    if (totals.susutKenaClaimKg <= 0 && totals.claimSusutRp <= 0) {
+      return [];
+    }
+
+    return [
+      {
+        name: 'Susut Aman (Dalam Toleransi)',
+        value: Math.max(0, totals.susutDalamToleransiKg),
+        color: '#475569',
+        extra: 'Tidak kena potong nota',
+      },
+      {
+        name: 'Susut Kena Claim Aktif',
+        value: Math.max(0, Math.round(totals.susutKenaClaimKg * 10) / 10),
+        color: '#f43f5e',
+        extra: `${totals.ritaseKenaClaim} ritase belum lunas (${formatRp(totals.claimSusutRp)})`,
+      },
+    ];
+  }, [claimMode, vendorStats, totals]);
+
+  // Donut Chart 4: Arus Uang Jalan
+  const ujDonutSlices: DonutSlice[] = useMemo(() => {
+    return [
+      {
+        name: 'Talangan Broker',
+        value: Math.max(0, totals.ujBroker),
+        color: '#3b82f6',
+        extra: 'Keluar dari modal broker',
+      },
+      {
+        name: 'Tf Langsung ke Vendor',
+        value: Math.max(0, totals.ujPusatTransfer),
+        color: '#10b981',
+        extra: 'Dipotong dari tagihan & nota',
+      },
+      {
+        name: 'Di-Hold Broker',
+        value: Math.max(0, totals.ujHoldBroker),
+        color: '#f59e0b',
+        extra: 'Ditahan di broker (tidak potong vendor)',
+      },
+    ];
+  }, [totals]);
 
   const hasActiveFilter =
     vendorFilter !== 'all' ||
@@ -573,17 +892,17 @@ export function DashboardAnalitikView({
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <div className="text-sm font-semibold text-slate-100">
-              Filter Periode &amp; Pengurutan Grafik
+              Filter Periode &amp; Pengelompokan Analitik
             </div>
             <p className="mt-0.5 text-xs text-slate-400">
-              Kelompokkan grafik berdasarkan minggu, bulan, atau tahun lalu urutkan sesuai kebutuhan evaluasi.
+              Seluruh grafik lingkaran menampilkan proporsi secara jelas; tabel di bawah merinci angka per minggu, bulan, atau tahun.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <div
               role="group"
-              aria-label="Rentang pengelompokan grafik"
+              aria-label="Rentang pengelompokan tabel"
               className="inline-flex rounded-lg border border-slate-700 bg-slate-950 p-1"
             >
               {(
@@ -624,7 +943,7 @@ export function DashboardAnalitikView({
         <div className="grid grid-cols-1 gap-3 border-t border-slate-800 pt-4 sm:grid-cols-2 lg:grid-cols-5">
           <div>
             <label htmlFor="an-sort" className="block text-[11px] font-semibold text-slate-400">
-              Urutkan Grafik (Sortir)
+              Urutkan Tabel Rekap (Sortir)
             </label>
             <select
               id="an-sort"
@@ -637,7 +956,7 @@ export function DashboardAnalitikView({
               <option value="profit-desc">Profit Tertinggi</option>
               <option value="ritase-desc">Total Ritase Terbanyak</option>
               <option value="tonase-desc">Total Tonase Terbesar</option>
-              <option value="claim-desc">Claim Susut Tertinggi</option>
+              <option value="claim-desc">Claim Susut Aktif Tertinggi</option>
             </select>
           </div>
 
@@ -726,13 +1045,13 @@ export function DashboardAnalitikView({
       {/* Empty State */}
       {buckets.length === 0 ? (
         <div className="rounded-xl border border-slate-800 bg-slate-900 p-10 text-center">
-          <BarChart3 className="mx-auto h-10 w-10 text-slate-600" />
+          <PieChartIcon className="mx-auto h-10 w-10 text-slate-600" />
           <h3 className="mt-3 text-base font-semibold text-slate-200">
             Belum Ada Data untuk Ditampilkan di Grafik
           </h3>
           <p className="mt-1 text-sm text-slate-400">
             {ritase.length === 0
-              ? 'Tambahkan data ritase terlebih dahulu agar grafik profit, tonase, dan susut otomatis terbentuk.'
+              ? 'Tambahkan data ritase terlebih dahulu agar grafik lingkaran otomatis terbentuk.'
               : 'Tidak ada ritase yang cocok dengan kombinasi filter saat ini.'}
           </p>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
@@ -759,23 +1078,44 @@ export function DashboardAnalitikView({
         </div>
       ) : (
         <>
-          {/* 5 KPI Ringkas */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+          {/* 6 KPI Ringkas */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="rounded-xl border border-emerald-900/60 bg-slate-900 p-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-slate-400">Total Profit Bersih</span>
+                <span className="text-xs font-medium text-emerald-300">
+                  Take Profit (Sudah Cair)
+                </span>
                 <TrendingUp className="h-4 w-4 text-emerald-400 shrink-0" />
               </div>
               <div
                 className={`mt-2.5 font-mono text-xl font-bold tabular-nums ${
-                  totals.profit >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                  totals.takeProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'
                 }`}
               >
-                {formatRp(totals.profit)}
+                {formatRp(totals.takeProfit)}
               </div>
               <div className="mt-1.5 text-[11px] text-slate-400 font-mono tabular-nums">
-                Margin {totals.marginPersen.toFixed(1).replace('.', ',')}% · Rata{' '}
-                {formatRp(totals.avgProfitPerRitase)}/rit
+                {totals.takeProfitCount} ritase lunas &amp; dibayar
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-sky-900/60 bg-slate-900 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-sky-300">
+                  Profit On The Go (Berjalan)
+                </span>
+                <Clock3 className="h-4 w-4 text-sky-400 shrink-0" />
+              </div>
+              <div
+                className={`mt-2.5 font-mono text-xl font-bold tabular-nums ${
+                  totals.profitOnTheGo >= 0 ? 'text-sky-300' : 'text-rose-400'
+                }`}
+              >
+                {formatRp(totals.profitOnTheGo)}
+              </div>
+              <div className="mt-1.5 text-[11px] text-slate-400 font-mono tabular-nums">
+                {totals.profitOnTheGoCount} ritase proses · Total Profit{' '}
+                {formatRp(totals.profit)}
               </div>
             </div>
 
@@ -788,8 +1128,8 @@ export function DashboardAnalitikView({
                 {formatRibuan(totals.totalRitase)} ritase
               </div>
               <div className="mt-1.5 text-[11px] text-slate-400 font-mono tabular-nums">
-                {totals.selesaiRitase} selesai
-                {totals.belumSelesaiRitase > 0 ? ` · ${totals.belumSelesaiRitase} proses` : ''} ·{' '}
+                {totals.selesaiRitase} bongkar
+                {totals.belumSelesaiRitase > 0 ? ` · ${totals.belumSelesaiRitase} jalan` : ''} ·{' '}
                 {totals.sjBelumBalik} SJ blm balik
               </div>
             </div>
@@ -809,15 +1149,26 @@ export function DashboardAnalitikView({
 
             <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-slate-400">Claim Susut</span>
-                <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
+                <span className="text-xs font-medium text-slate-400">
+                  Claim Susut Aktif (Belum Lunas)
+                </span>
+                {totals.claimSusutRp > 0 || totals.susutKenaClaimKg > 0 ? (
+                  <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                )}
               </div>
-              <div className="mt-2.5 font-mono text-xl font-bold text-rose-400 tabular-nums">
+              <div
+                className={`mt-2.5 font-mono text-xl font-bold tabular-nums ${
+                  totals.claimSusutRp > 0 ? 'text-rose-400' : 'text-emerald-400'
+                }`}
+              >
                 {formatRp(totals.claimSusutRp)}
               </div>
               <div className="mt-1.5 text-[11px] text-slate-400 font-mono tabular-nums">
-                Kena claim {formatRibuan(totals.susutKenaClaimKg)} Kg ({totals.ritaseKenaClaim} rit) · Susut{' '}
-                {formatRibuan(totals.susutAktualKg)} Kg
+                {totals.ritaseKenaClaim > 0
+                  ? `${formatRibuan(totals.susutKenaClaimKg)} Kg (${totals.ritaseKenaClaim} rit belum lunas)`
+                  : 'Tidak ada claim susut aktif (Lunas semua / aman)'}
               </div>
             </div>
 
@@ -830,385 +1181,187 @@ export function DashboardAnalitikView({
                 {formatRp(totals.totalUj)}
               </div>
               <div className="mt-1.5 text-[11px] text-slate-400 font-mono tabular-nums">
-                Broker {formatAxisRp(totals.ujBroker)} · Pusat Tf {formatAxisRp(totals.ujPusatTransfer)} · Hold{' '}
-                {formatAxisRp(totals.ujHoldBroker)}
+                Broker {formatCompactRp(totals.ujBroker)} · Tf {formatCompactRp(totals.ujPusatTransfer)} · Hold{' '}
+                {formatCompactRp(totals.ujHoldBroker)}
               </div>
             </div>
           </div>
 
-          {/* Chart 1: Profit & Omzet Comparison */}
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-slate-100">
-                  {financeMode === 'profit'
-                    ? 'Grafik Profit Bersih per Periode'
-                    : 'Perbandingan Omzet Pusat, Ongkos Vendor & Profit'}
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-400">
-                  Menampilkan {buckets.length} periode (
-                  {granularity === 'weekly'
-                    ? 'Mingguan'
-                    : granularity === 'monthly'
-                    ? 'Bulanan'
-                    : 'Tahunan'}
-                  ).
-                </p>
-              </div>
-              <div className="inline-flex self-start rounded-lg border border-slate-700 bg-slate-950 p-1 sm:self-auto">
-                <button
-                  type="button"
-                  onClick={() => setFinanceMode('profit')}
-                  className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
-                    financeMode === 'profit'
-                      ? 'bg-emerald-600 text-white'
-                      : 'text-slate-400 hover:text-slate-100'
-                  }`}
-                >
-                  Profit Bersih
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFinanceMode('comparison')}
-                  className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
-                    financeMode === 'comparison'
-                      ? 'bg-blue-600 text-white'
-                      : 'text-slate-400 hover:text-slate-100'
-                  }`}
-                >
-                  Omzet vs Ongkos Vendor
-                </button>
-              </div>
-            </div>
-
-            <div className="mt-4 h-[290px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                {financeMode === 'profit' ? (
-                  <AreaChart data={buckets} margin={{ top: 10, right: 16, left: 4, bottom: 8 }}>
-                    <defs>
-                      <linearGradient id="profitGradient" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
-                        <stop offset="95%" stopColor="#10b981" stopOpacity={0.02} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
-                    <XAxis
-                      dataKey="label"
-                      tick={{ fill: '#94a3b8', fontSize: 11 }}
-                      axisLine={{ stroke: '#334155' }}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      tickFormatter={formatAxisRp}
-                      tick={{ fill: '#94a3b8', fontSize: 11 }}
-                      axisLine={false}
-                      tickLine={false}
-                      width={56}
-                    />
-                    <Tooltip
-                      content={
-                        <ChartTooltipCard
-                          formatter={(item) => formatRp(Number(item.value || 0))}
-                        />
-                      }
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="profit"
-                      name="Profit Bersih"
-                      stroke="#10b981"
-                      strokeWidth={2.5}
-                      fill="url(#profitGradient)"
-                    />
-                  </AreaChart>
-                ) : (
-                  <BarChart data={buckets} margin={{ top: 10, right: 16, left: 4, bottom: 8 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
-                    <XAxis
-                      dataKey="label"
-                      tick={{ fill: '#94a3b8', fontSize: 11 }}
-                      axisLine={{ stroke: '#334155' }}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      tickFormatter={formatAxisRp}
-                      tick={{ fill: '#94a3b8', fontSize: 11 }}
-                      axisLine={false}
-                      tickLine={false}
-                      width={56}
-                    />
-                    <Tooltip
-                      content={
-                        <ChartTooltipCard
-                          formatter={(item) => formatRp(Number(item.value || 0))}
-                        />
-                      }
-                    />
-                    <Legend wrapperStyle={{ fontSize: '12px', color: '#cbd5e1' }} />
-                    <Bar
-                      dataKey="tagihanBrutoPusat"
-                      name="Tagihan Bruto Pusat"
-                      fill="#3b82f6"
-                      radius={[4, 4, 0, 0]}
-                    />
-                    <Bar
-                      dataKey="ongkosVendor"
-                      name="Ongkos Vendor"
-                      fill="#f59e0b"
-                      radius={[4, 4, 0, 0]}
-                    />
-                    <Bar
-                      dataKey="profit"
-                      name="Profit Bersih"
-                      fill="#10b981"
-                      radius={[4, 4, 0, 0]}
-                    />
-                  </BarChart>
-                )}
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          {/* Chart 2 & Chart 3: Ritase + Tonase | Claim Susut */}
+          {/* 4 Grafik Lingkaran (Donut Charts) */}
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+            {/* Donut 1: Profit */}
             <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
-              <div>
-                <h3 className="text-sm font-bold text-slate-100">
-                  Total Tonase (Ton) &amp; Jumlah Ritase
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-400">
-                  Batang biru menunjukkan total tonase bongkar (Ton), garis oranye menunjukkan jumlah ritase.
-                </p>
-              </div>
-              <div className="mt-4 h-[270px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <ComposedChart data={buckets} margin={{ top: 10, right: 8, left: 0, bottom: 8 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
-                    <XAxis
-                      dataKey="label"
-                      tick={{ fill: '#94a3b8', fontSize: 11 }}
-                      axisLine={{ stroke: '#334155' }}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      yAxisId="ton"
-                      tick={{ fill: '#94a3b8', fontSize: 11 }}
-                      axisLine={false}
-                      tickLine={false}
-                      width={46}
-                    />
-                    <YAxis
-                      yAxisId="rit"
-                      orientation="right"
-                      allowDecimals={false}
-                      tick={{ fill: '#f59e0b', fontSize: 11 }}
-                      axisLine={false}
-                      tickLine={false}
-                      width={34}
-                    />
-                    <Tooltip
-                      content={
-                        <ChartTooltipCard
-                          formatter={(item) =>
-                            item.dataKey === 'totalTonaseTon'
-                              ? `${formatTon((item.payload?.totalTonaseKg || 0))} Ton (${formatRibuan(
-                                  item.payload?.totalTonaseKg || 0
-                                )} Kg)`
-                              : `${formatRibuan(Number(item.value || 0))} ritase`
-                          }
-                        />
-                      }
-                    />
-                    <Legend wrapperStyle={{ fontSize: '12px' }} />
-                    <Bar
-                      yAxisId="ton"
-                      dataKey="totalTonaseTon"
-                      name="Total Tonase (Ton)"
-                      fill="#0ea5e9"
-                      radius={[4, 4, 0, 0]}
-                    />
-                    <Line
-                      yAxisId="rit"
-                      type="monotone"
-                      dataKey="totalRitase"
-                      name="Jumlah Ritase"
-                      stroke="#f59e0b"
-                      strokeWidth={2.5}
-                      dot={{ r: 3.5, fill: '#f59e0b' }}
-                    />
-                  </ComposedChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-slate-100">
-                    Grafik Susut &amp; Claim Susut
+                    Grafik Lingkaran Profit
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-400">
-                    Memisahkan susut dalam toleransi dan susut kena claim pabrik.
+                    Proporsi Take Profit vs Profit On The Go, per vendor, dan margin omzet.
+                  </p>
+                </div>
+                <div className="inline-flex flex-wrap self-start rounded-lg border border-slate-700 bg-slate-950 p-1 sm:self-auto">
+                  {(
+                    [
+                      { id: 'status', label: 'Take vs On Go' },
+                      { id: 'vendor', label: 'Per Vendor' },
+                      { id: 'margin', label: 'Omzet vs Biaya' },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setProfitMode(m.id)}
+                      className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                        profitMode === m.id
+                          ? 'bg-emerald-600 text-white'
+                          : 'text-slate-400 hover:text-slate-100'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <DonutChartPanel
+                slices={profitDonutSlices}
+                centerTitle={
+                  profitMode === 'margin' ? 'Total Bruto' : 'Total Profit'
+                }
+                centerValue={formatCompactRp(
+                  profitMode === 'margin'
+                    ? Math.max(0, totals.profit) + Math.max(0, totals.ongkosVendor)
+                    : totals.profit
+                )}
+                valueFormatter={(v) => formatRp(v)}
+                emptyTitle="Belum ada profit positif pada filter ini"
+                emptySubtitle="Lengkapi berat bongkar dan tarif agar grafik lingkaran profit tampil."
+              />
+            </div>
+
+            {/* Donut 2: Tonase & Ritase */}
+            <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-100">
+                    Grafik Lingkaran Tonase &amp; Ritase
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    Distribusi muatan bongkar berdasarkan vendor armada atau jenis komoditas.
                   </p>
                 </div>
                 <div className="inline-flex self-start rounded-lg border border-slate-700 bg-slate-950 p-1 sm:self-auto">
                   <button
                     type="button"
-                    onClick={() => setClaimMode('kg')}
-                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
-                      claimMode === 'kg'
-                        ? 'bg-rose-600 text-white'
+                    onClick={() => setVolumeMode('vendor')}
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                      volumeMode === 'vendor'
+                        ? 'bg-blue-600 text-white'
                         : 'text-slate-400 hover:text-slate-100'
                     }`}
                   >
-                    Berat (Kg)
+                    Per Vendor
                   </button>
                   <button
                     type="button"
-                    onClick={() => setClaimMode('rp')}
-                    className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
-                      claimMode === 'rp'
-                        ? 'bg-rose-600 text-white'
+                    onClick={() => setVolumeMode('commodity')}
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                      volumeMode === 'commodity'
+                        ? 'bg-blue-600 text-white'
                         : 'text-slate-400 hover:text-slate-100'
                     }`}
                   >
-                    Nominal Claim (Rp)
+                    Per Muatan
                   </button>
                 </div>
               </div>
 
-              <div className="mt-4 h-[270px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  {claimMode === 'kg' ? (
-                    <BarChart data={buckets} margin={{ top: 10, right: 12, left: 0, bottom: 8 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
-                      <XAxis
-                        dataKey="label"
-                        tick={{ fill: '#94a3b8', fontSize: 11 }}
-                        axisLine={{ stroke: '#334155' }}
-                        tickLine={false}
-                      />
-                      <YAxis
-                        tick={{ fill: '#94a3b8', fontSize: 11 }}
-                        axisLine={false}
-                        tickLine={false}
-                        width={46}
-                      />
-                      <Tooltip
-                        content={
-                          <ChartTooltipCard
-                            formatter={(item) => `${formatRibuan(Number(item.value || 0))} Kg`}
-                          />
-                        }
-                      />
-                      <Legend wrapperStyle={{ fontSize: '12px' }} />
-                      <Bar
-                        dataKey="susutDalamToleransiKg"
-                        name="Susut Toleransi (Kg)"
-                        stackId="susut"
-                        fill="#475569"
-                      />
-                      <Bar
-                        dataKey="susutKenaClaimKg"
-                        name="Susut Kena Claim (Kg)"
-                        stackId="susut"
-                        fill="#f43f5e"
-                        radius={[4, 4, 0, 0]}
-                      />
-                    </BarChart>
-                  ) : (
-                    <BarChart data={buckets} margin={{ top: 10, right: 12, left: 4, bottom: 8 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
-                      <XAxis
-                        dataKey="label"
-                        tick={{ fill: '#94a3b8', fontSize: 11 }}
-                        axisLine={{ stroke: '#334155' }}
-                        tickLine={false}
-                      />
-                      <YAxis
-                        tickFormatter={formatAxisRp}
-                        tick={{ fill: '#94a3b8', fontSize: 11 }}
-                        axisLine={false}
-                        tickLine={false}
-                        width={56}
-                      />
-                      <Tooltip
-                        content={
-                          <ChartTooltipCard
-                            formatter={(item) => formatRp(Number(item.value || 0))}
-                          />
-                        }
-                      />
-                      <Legend wrapperStyle={{ fontSize: '12px' }} />
-                      <Bar
-                        dataKey="claimSusutRp"
-                        name="Nilai Claim Susut (Rp)"
-                        fill="#f43f5e"
-                        radius={[4, 4, 0, 0]}
-                      />
-                    </BarChart>
-                  )}
-                </ResponsiveContainer>
-              </div>
+              <DonutChartPanel
+                slices={volumeDonutSlices}
+                centerTitle="Total Tonase"
+                centerValue={`${formatTon(totals.totalTonaseKg)} T`}
+                valueFormatter={(v) => `${formatTon(v)} Ton (${formatRibuan(v)} Kg)`}
+                emptyTitle="Belum ada tonase bongkar"
+                emptySubtitle="Data tonase muncul setelah berat bongkar ritase diisi."
+              />
             </div>
-          </div>
 
-          {/* Chart 4: Cashflow Uang Jalan */}
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
-            <div>
-              <h3 className="text-sm font-bold text-slate-100">
-                Posisi &amp; Arus Uang Jalan (Broker vs Pusat Transfer vs Hold Broker)
-              </h3>
-              <p className="mt-0.5 text-xs text-slate-400">
-                Memantau modal talangan Broker, UJ dari Pusat yang langsung ditransfer ke Vendor, serta UJ Pusat yang di-Hold Broker.
-              </p>
+            {/* Donut 3: Susut & Claim Aktif */}
+            <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-100">
+                    Grafik Lingkaran Claim Susut Aktif
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    Hanya menampilkan ritase kena claim yang pembayaran vendornya masih Belum Lunas.
+                  </p>
+                </div>
+                <div className="inline-flex self-start rounded-lg border border-slate-700 bg-slate-950 p-1 sm:self-auto">
+                  <button
+                    type="button"
+                    onClick={() => setClaimMode('ratio')}
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                      claimMode === 'ratio'
+                        ? 'bg-rose-600 text-white'
+                        : 'text-slate-400 hover:text-slate-100'
+                    }`}
+                  >
+                    Toleransi vs Claim
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setClaimMode('vendor')}
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                      claimMode === 'vendor'
+                        ? 'bg-rose-600 text-white'
+                        : 'text-slate-400 hover:text-slate-100'
+                    }`}
+                  >
+                    Claim Per Vendor
+                  </button>
+                </div>
+              </div>
+
+              <DonutChartPanel
+                slices={claimDonutSlices}
+                centerTitle={claimMode === 'vendor' ? 'Claim Aktif' : 'Kena Claim'}
+                centerValue={
+                  claimMode === 'vendor'
+                    ? formatCompactRp(totals.claimSusutRp)
+                    : `${formatRibuan(totals.susutKenaClaimKg)} Kg`
+                }
+                valueFormatter={(v) =>
+                  claimMode === 'vendor' && totals.claimSusutRp > 0
+                    ? formatRp(v)
+                    : `${formatRibuan(v)} Kg`
+                }
+                emptyTitle="Tidak ada claim susut aktif"
+                emptySubtitle="Seluruh susut dalam batas toleransi atau tagihan vendor yang terkena claim sudah LUNAS."
+                emptyPositive
+              />
             </div>
-            <div className="mt-4 h-[260px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={buckets} margin={{ top: 10, right: 16, left: 4, bottom: 8 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
-                  <XAxis
-                    dataKey="label"
-                    tick={{ fill: '#94a3b8', fontSize: 11 }}
-                    axisLine={{ stroke: '#334155' }}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    tickFormatter={formatAxisRp}
-                    tick={{ fill: '#94a3b8', fontSize: 11 }}
-                    axisLine={false}
-                    tickLine={false}
-                    width={56}
-                  />
-                  <Tooltip
-                    content={
-                      <ChartTooltipCard
-                        formatter={(item) => formatRp(Number(item.value || 0))}
-                      />
-                    }
-                  />
-                  <Legend wrapperStyle={{ fontSize: '12px' }} />
-                  <Bar
-                    dataKey="ujBroker"
-                    name="Talangan Broker"
-                    stackId="uj"
-                    fill="#3b82f6"
-                  />
-                  <Bar
-                    dataKey="ujPusatTransfer"
-                    name="Pusat Tf ke Vendor"
-                    stackId="uj"
-                    fill="#10b981"
-                  />
-                  <Bar
-                    dataKey="ujHoldBroker"
-                    name="Pusat Di Hold Broker"
-                    stackId="uj"
-                    fill="#f59e0b"
-                    radius={[4, 4, 0, 0]}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
+
+            {/* Donut 4: Arus Uang Jalan */}
+            <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+              <div>
+                <h3 className="text-sm font-bold text-slate-100">
+                  Grafik Lingkaran Arus Uang Jalan
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Komposisi talangan Broker, UJ langsung transfer ke Vendor, dan UJ di-Hold Broker.
+                </p>
+              </div>
+
+              <DonutChartPanel
+                slices={ujDonutSlices}
+                centerTitle="Total UJ"
+                centerValue={formatCompactRp(totals.totalUj)}
+                valueFormatter={(v) => formatRp(v)}
+                emptyTitle="Belum ada catatan uang jalan"
+                emptySubtitle="Catat nominal uang jalan pada ritase untuk melihat proporsi arus kas."
+              />
             </div>
           </div>
 
@@ -1218,10 +1371,10 @@ export function DashboardAnalitikView({
               <div className="flex flex-col gap-3 border-b border-slate-800 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-slate-100">
-                    Peringkat Performa &amp; Susut Per Vendor
+                    Peringkat Performa &amp; Claim Aktif Per Vendor
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-400">
-                    Evaluasi kontribusi profit, tonase, dan tingkat claim susut tiap vendor.
+                    Claim susut pada tabel ini otomatis hilang jika ritase vendor sudah ditandai Lunas.
                   </p>
                 </div>
                 <div className="inline-flex self-start rounded-lg border border-slate-700 bg-slate-950 p-1 sm:self-auto">
@@ -1229,7 +1382,7 @@ export function DashboardAnalitikView({
                     [
                       { id: 'profit', label: 'Profit' },
                       { id: 'tonase', label: 'Tonase' },
-                      { id: 'claim', label: 'Claim Susut' },
+                      { id: 'claim', label: 'Claim Aktif' },
                     ] as const
                   ).map((item) => (
                     <button
@@ -1255,8 +1408,9 @@ export function DashboardAnalitikView({
                       <th className="px-4 py-2.5">Vendor</th>
                       <th className="px-3 py-2.5 text-right">Ritase</th>
                       <th className="px-3 py-2.5 text-right">Tonase</th>
-                      <th className="px-3 py-2.5 text-right">Profit</th>
-                      <th className="px-3 py-2.5 text-right">Susut Claim</th>
+                      <th className="px-3 py-2.5 text-right">Take Profit</th>
+                      <th className="px-3 py-2.5 text-right">On The Go</th>
+                      <th className="px-3 py-2.5 text-right">Claim Aktif</th>
                       <th className="px-4 py-2.5 text-right">Belum Lunas</th>
                     </tr>
                   </thead>
@@ -1273,7 +1427,10 @@ export function DashboardAnalitikView({
                           {formatTon(v.tonaseKg)} T
                         </td>
                         <td className="px-3 py-2.5 text-right font-mono font-semibold text-emerald-400 tabular-nums whitespace-nowrap">
-                          {formatRp(v.profit)}
+                          {formatRp(v.takeProfit)}
+                        </td>
+                        <td className="px-3 py-2.5 text-right font-mono font-semibold text-sky-300 tabular-nums whitespace-nowrap">
+                          {formatRp(v.profitOnTheGo)}
                         </td>
                         <td className="px-3 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
                           {v.susutKenaClaimKg > 0 ? (
@@ -1281,7 +1438,7 @@ export function DashboardAnalitikView({
                               {formatRibuan(v.susutKenaClaimKg)} Kg · {formatRp(v.claimSusutRp)}
                             </span>
                           ) : (
-                            <span className="text-slate-500">0 Kg</span>
+                            <span className="text-slate-500">0</span>
                           )}
                         </td>
                         <td className="px-4 py-2.5 text-right font-mono text-amber-300 tabular-nums whitespace-nowrap">
@@ -1346,7 +1503,7 @@ export function DashboardAnalitikView({
 
               <div className="border-t border-slate-800 pt-4 space-y-1.5 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Piutang Pusat Belum Dibayar</span>
+                  <span className="text-slate-400">Piutang Tagihan Klien</span>
                   <span className="font-mono font-semibold text-amber-300 tabular-nums">
                     {formatRp(totals.belumBayarPusatRp)}
                   </span>
@@ -1389,12 +1546,13 @@ export function DashboardAnalitikView({
                     <th className="px-4 py-2.5 whitespace-nowrap">Periode</th>
                     <th className="px-3 py-2.5 text-right whitespace-nowrap">Ritase</th>
                     <th className="px-3 py-2.5 text-right whitespace-nowrap">Tonase (Kg)</th>
-                    <th className="px-3 py-2.5 text-right whitespace-nowrap">Tagihan Bruto</th>
+                    <th className="px-3 py-2.5 text-right whitespace-nowrap">Omzet Tagihan</th>
                     <th className="px-3 py-2.5 text-right whitespace-nowrap">Ongkos Vendor</th>
-                    <th className="px-3 py-2.5 text-right whitespace-nowrap">Profit</th>
-                    <th className="px-3 py-2.5 text-right whitespace-nowrap">Claim Susut</th>
+                    <th className="px-3 py-2.5 text-right whitespace-nowrap">Take Profit</th>
+                    <th className="px-3 py-2.5 text-right whitespace-nowrap">On The Go</th>
+                    <th className="px-3 py-2.5 text-right whitespace-nowrap">Claim Aktif</th>
                     <th className="px-3 py-2.5 text-right whitespace-nowrap">UJ Broker</th>
-                    <th className="px-3 py-2.5 text-right whitespace-nowrap">UJ Pusat Tf</th>
+                    <th className="px-3 py-2.5 text-right whitespace-nowrap">UJ Tf Vendor</th>
                     <th className="px-4 py-2.5 text-right whitespace-nowrap">UJ Hold Broker</th>
                   </tr>
                 </thead>
@@ -1416,12 +1574,11 @@ export function DashboardAnalitikView({
                       <td className="px-3 py-2.5 text-right font-mono text-slate-300 tabular-nums whitespace-nowrap">
                         {formatRp(b.ongkosVendor)}
                       </td>
-                      <td
-                        className={`px-3 py-2.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap ${
-                          b.profit >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                        }`}
-                      >
-                        {formatRp(b.profit)}
+                      <td className="px-3 py-2.5 text-right font-mono font-semibold text-emerald-400 tabular-nums whitespace-nowrap">
+                        {formatRp(b.takeProfit)}
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-mono font-semibold text-sky-300 tabular-nums whitespace-nowrap">
+                        {formatRp(b.profitOnTheGo)}
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
                         {b.susutKenaClaimKg > 0 ? (

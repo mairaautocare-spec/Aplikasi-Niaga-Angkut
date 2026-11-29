@@ -167,6 +167,33 @@ export function computeRitaseClaimInfo(
   };
 }
 
+/**
+ * Take Profit = Ritase sudah selesai bongkar, pembayaran ke vendor LUNAS,
+ * dan pembayaran tagihan dari klien/pusat sudah diterima.
+ */
+export function isRitaseTakeProfit(r: Ritase): boolean {
+  const m = computeRitaseMetrics(r);
+  return (
+    m.isSelesaiBongkar &&
+    r.vendorPaymentStatus === 'Lunas' &&
+    r.pusatPaymentStatus === 'Sudah Dibayar Pusat'
+  );
+}
+
+/**
+ * Ritase Selesai Penuh = Sudah bongkar + Dokumen SJ Lengkap + Vendor Lunas + Tagihan Sudah Dibayar.
+ * Ritase yang memenuhi semua syarat ini otomatis masuk ke menu "Ritase Selesai".
+ */
+export function isRitaseSelesaiPenuh(r: Ritase): boolean {
+  const m = computeRitaseMetrics(r);
+  return (
+    m.isSelesaiBongkar &&
+    r.docStatus === 'SJ & Tiket Timbang Lengkap' &&
+    r.vendorPaymentStatus === 'Lunas' &&
+    r.pusatPaymentStatus === 'Sudah Dibayar Pusat'
+  );
+}
+
 export function formatRibuan(value: number): string {
   return new Intl.NumberFormat('id-ID', {
     maximumFractionDigits: 0,

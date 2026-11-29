@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Camera,
   CheckCircle2,
   FileCheck2,
   FileClock,
@@ -17,14 +18,17 @@ import {
   formatRibuan,
   formatRp,
   formatTanggalPendek,
+  isRitaseSelesaiPenuh,
 } from '../utils/formatters';
 
 interface DaftarRitaseViewProps {
+  mode?: 'active' | 'completed';
   vendors: Vendor[];
   ritase: Ritase[];
   initialSjFilter?: 'all' | 'belum' | 'lengkap';
   onGoToTambah: () => void;
   onEditRitase: (r: Ritase) => void;
+  onOpenSjPhotos: (r: Ritase) => void;
   onUpdateTimbangan: (id: string, beratMuatKg: number, beratBongkarKg: number) => void;
   onDeleteRitase: (id: string) => void;
   onToggleDocStatus: (id: string) => void;
@@ -34,11 +38,13 @@ interface DaftarRitaseViewProps {
 }
 
 export function DaftarRitaseView({
+  mode = 'active',
   vendors,
   ritase,
   initialSjFilter = 'all',
   onGoToTambah,
   onEditRitase,
+  onOpenSjPhotos,
   onUpdateTimbangan,
   onDeleteRitase,
   onToggleDocStatus,
@@ -79,6 +85,9 @@ export function DaftarRitaseView({
     const q = searchQuery.trim().toLowerCase();
     return ritase
       .filter((r) => {
+        const completed = isRitaseSelesaiPenuh(r);
+        if (mode === 'active' && completed) return false;
+        if (mode === 'completed' && !completed) return false;
         if (vendorFilter !== 'all' && r.vendorId !== vendorFilter) return false;
         if (timbanganFilter === 'pending' && r.beratBongkarKg > 0) return false;
         if (timbanganFilter === 'done' && r.beratBongkarKg <= 0) return false;
@@ -109,6 +118,7 @@ export function DaftarRitaseView({
       .sort((a, b) => b.tanggalMuat.localeCompare(a.tanggalMuat));
   }, [
     ritase,
+    mode,
     searchQuery,
     vendorFilter,
     timbanganFilter,
@@ -140,10 +150,14 @@ export function DaftarRitaseView({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-slate-100 sm:text-2xl">
-            Daftar &amp; Kontrol Ritase ({filteredRitase.length})
+            {mode === 'completed'
+              ? `Ritase Selesai / Arsip (${filteredRitase.length})`
+              : `Ritase Berjalan (${filteredRitase.length})`}
           </h1>
           <p className="mt-1 text-sm text-slate-400">
-            Seluruh data ritase dan angka perhitungannya tetap tersimpan utuh di arsip meskipun sudah ditandai LUNAS.
+            {mode === 'completed'
+              ? 'Daftar ritase yang sudah selesai bongkar, dokumen SJ lengkap, pembayaran vendor Lunas, dan tagihan klien sudah diterima.'
+              : 'Ritase aktif yang masih dalam proses bongkar, menunggu SJ, atau menunggu pelunasan. Otomatis pindah ke Ritase Selesai jika seluruh status sudah lengkap.'}
           </p>
         </div>
 
@@ -158,14 +172,16 @@ export function DaftarRitaseView({
             {exportingExcel ? 'Menyiapkan...' : 'Download Excel (.xlsx)'}
           </button>
 
-          <button
-            type="button"
-            onClick={onGoToTambah}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500 whitespace-nowrap"
-          >
-            <Plus className="h-4 w-4" />
-            Tambah Ritase
-          </button>
+          {mode === 'active' && (
+            <button
+              type="button"
+              onClick={onGoToTambah}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500 whitespace-nowrap"
+            >
+              <Plus className="h-4 w-4" />
+              Tambah Ritase
+            </button>
+          )}
         </div>
       </div>
 
@@ -247,15 +263,21 @@ export function DaftarRitaseView({
       <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
         {filteredRitase.length === 0 ? (
           <div className="px-6 py-12 text-center text-sm text-slate-400">
-            <p>Belum ada data ritase yang sesuai filter.</p>
-            <button
-              type="button"
-              onClick={onGoToTambah}
-              className="mt-4 inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500"
-            >
-              <Plus className="h-4 w-4" />
-              Tambah Ritase Baru
-            </button>
+            <p>
+              {mode === 'completed'
+                ? 'Belum ada ritase yang berstatus selesai penuh (Bongkar + SJ Lengkap + Lunas + Tagihan Dibayar).'
+                : 'Tidak ada ritase berjalan yang sesuai filter saat ini.'}
+            </p>
+            {mode === 'active' && (
+              <button
+                type="button"
+                onClick={onGoToTambah}
+                className="mt-4 inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500"
+              >
+                <Plus className="h-4 w-4" />
+                Tambah Ritase Baru
+              </button>
+            )}
           </div>
         ) : (
           <>
@@ -460,8 +482,8 @@ export function DaftarRitaseView({
                                 onTogglePusatPaymentStatus(r.id);
                                 onNotify(
                                   isPusatPaid
-                                    ? `Pembayaran Pusat ${r.nopol} diubah menjadi Belum Bayar.`
-                                    : `Pembayaran Pusat ${r.nopol} ditandai Sudah Bayar.`
+                                    ? `Pembayaran klien ${r.nopol} diubah menjadi Belum Bayar.`
+                                    : `Pembayaran klien ${r.nopol} ditandai Sudah Bayar.`
                                 );
                               }}
                               className={`inline-flex min-h-[30px] items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
@@ -471,7 +493,22 @@ export function DaftarRitaseView({
                               }`}
                             >
                               <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                              {isPusatPaid ? 'Pusat: Sudah Bayar' : 'Pusat: Belum Bayar'}
+                              {isPusatPaid ? 'Tagihan: Sudah Bayar' : 'Tagihan: Belum Bayar'}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => onOpenSjPhotos(r)}
+                              className={`inline-flex min-h-[30px] items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                                (r.sjPhotoCount || 0) > 0
+                                  ? 'border-blue-700 bg-blue-950/80 text-blue-300 hover:bg-blue-900/70'
+                                  : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-blue-500 hover:bg-slate-800 hover:text-white'
+                              }`}
+                            >
+                              <Camera className="h-3.5 w-3.5 shrink-0" />
+                              {(r.sjPhotoCount || 0) > 0
+                                ? `Foto SJ (${r.sjPhotoCount})`
+                                : 'Foto SJ'}
                             </button>
                           </div>
                         </td>
@@ -672,8 +709,8 @@ export function DaftarRitaseView({
                           onTogglePusatPaymentStatus(r.id);
                           onNotify(
                             isPusatPaid
-                              ? `Pembayaran Pusat ${r.nopol} diubah menjadi Belum Bayar.`
-                              : `Pembayaran Pusat ${r.nopol} ditandai Sudah Bayar.`
+                              ? `Pembayaran klien ${r.nopol} diubah menjadi Belum Bayar.`
+                              : `Pembayaran klien ${r.nopol} ditandai Sudah Bayar.`
                           );
                         }}
                         className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
@@ -683,7 +720,20 @@ export function DaftarRitaseView({
                         }`}
                       >
                         <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                        {isPusatPaid ? 'Pusat: Sudah Bayar' : 'Pusat: Belum Bayar'}
+                        {isPusatPaid ? 'Tagihan: Sudah Bayar' : 'Tagihan: Belum Bayar'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onOpenSjPhotos(r)}
+                        className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                          (r.sjPhotoCount || 0) > 0
+                            ? 'border-blue-700 bg-blue-950 text-blue-300'
+                            : 'border-slate-700 bg-slate-950 text-slate-200 hover:border-blue-500'
+                        }`}
+                      >
+                        <Camera className="h-3.5 w-3.5 shrink-0" />
+                        {(r.sjPhotoCount || 0) > 0 ? `Foto SJ (${r.sjPhotoCount})` : 'Foto SJ'}
                       </button>
                     </div>
                   </div>

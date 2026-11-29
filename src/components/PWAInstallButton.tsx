@@ -77,7 +77,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           >
             <div className="w-full max-w-sm rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
               <h3 className="text-base font-semibold text-slate-100">
-                Install NiagaAngkut di iPhone / iPad
+                Install Smart Transportir di iPhone / iPad
               </h3>
               <ol className="mt-3 list-decimal space-y-2 pl-4 text-sm text-slate-300">
                 <li>
@@ -128,7 +128,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 <div className="flex items-center gap-2">
                   <Monitor className="h-5 w-5 text-emerald-400 shrink-0" />
                   <h3 className="text-base font-semibold text-slate-100">
-                    Cara Install NiagaAngkut di PC / Laptop
+                    Cara Install Smart Transportir di PC / Laptop
                   </h3>
                 </div>
                 <button
@@ -148,7 +148,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                   </div>
                   <ol className="list-decimal space-y-1 pl-4">
                     <li>Buka link aplikasi GitHub Pages Anda langsung di Google Chrome atau Microsoft Edge (tab penuh).</li>
-                    <li>Klik ikon <strong>Install (komputer + panah)</strong> di ujung kanan kolom alamat URL, atau buka menu <strong>⋮</strong> → <strong>Apps / Save and share</strong> → <strong>Install NiagaAngkut</strong>.</li>
+                    <li>Klik ikon <strong>Install (komputer + panah)</strong> di ujung kanan kolom alamat URL, atau buka menu <strong>⋮</strong> → <strong>Apps / Save and share</strong> → <strong>Install Smart Transportir</strong>.</li>
                   </ol>
                 </div>
 
@@ -157,9 +157,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                     2. File Aplikasi Windows (.exe) dari GitHub
                   </div>
                   <ol className="list-decimal space-y-1 pl-4">
-                    <li>Setelah kode terbaru di-push ke GitHub, buka repository Anda lalu klik tab <strong>Actions</strong> → <strong>Build Aplikasi PC Windows (NiagaAngkut)</strong> (tunggu centang hijau).</li>
-                    <li>Unduh file di bagian <strong>Artifacts (NiagaAngkut-PC-Windows)</strong> atau menu <strong>Releases → NiagaAngkut PC Windows (.exe)</strong>:</li>
-                    <li>Pilih <strong>NiagaAngkut-Setup.exe</strong> (install permanen) atau <strong>NiagaAngkut-Portable.exe</strong> (langsung buka tanpa install).</li>
+                    <li>Setelah kode terbaru di-push ke GitHub, buka repository Anda lalu klik tab <strong>Actions</strong> → <strong>Build Aplikasi PC Windows</strong> (tunggu centang hijau).</li>
+                    <li>Unduh file di bagian <strong>Artifacts (SmartTransportir-PC-Windows)</strong> atau menu <strong>Releases → Smart Transportir PC Windows (.exe)</strong>:</li>
+                    <li>Pilih <strong>SmartTransportir-Setup.exe</strong> (install permanen) atau <strong>SmartTransportir-Portable.exe</strong> (langsung buka tanpa install).</li>
                   </ol>
                 </div>
               </div>

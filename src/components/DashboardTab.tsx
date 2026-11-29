@@ -7,16 +7,18 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  Clock3,
   Copy,
   FileDown,
   FileSpreadsheet,
   FileWarning,
   Printer,
   Receipt,
+  RefreshCw,
   TrendingUp,
   Wallet,
 } from 'lucide-react';
-import { DashboardSubMenu, NotaAdjustment, Ritase, Vendor } from '../types/transport';
+import { AppSettings, DashboardSubMenu, NotaAdjustment, Ritase, Vendor } from '../types/transport';
 import { DashboardAnalitikView } from './DashboardAnalitikView';
 import { exportTagihanPusatExcel } from '../utils/excelExport';
 import {
@@ -27,14 +29,23 @@ import {
   formatTanggalPendek,
   getCurrentMonthIso,
   getTodayIso,
+  isRitaseTakeProfit,
 } from '../utils/formatters';
-import { isElectronDesktop, printCurrentPage, savePageAsPdf } from '../utils/printHelper';
+import {
+  type DesktopPrinter,
+  getDesktopPrinters,
+  isElectronDesktop,
+  printCurrentPage,
+  savePageAsPdf,
+} from '../utils/printHelper';
 
 interface DashboardTabProps {
   vendors: Vendor[];
   ritase: Ritase[];
   notaAdjustments: Record<string, NotaAdjustment>;
   subMenu: DashboardSubMenu;
+  appSettings?: AppSettings;
+  onUpdateAppSettings?: (patch: Partial<AppSettings>) => void;
   onChangeSubMenu: (sub: DashboardSubMenu) => void;
   onGoToVendorNota: (vendorId: string) => void;
   onGoToUnreturnedSj: () => void;
@@ -49,6 +60,8 @@ export function DashboardTab({
   ritase,
   notaAdjustments,
   subMenu,
+  appSettings,
+  onUpdateAppSettings,
   onChangeSubMenu,
   onGoToVendorNota,
   onGoToUnreturnedSj,
@@ -60,13 +73,59 @@ export function DashboardTab({
   const [selectedMonth, setSelectedMonth] = useState<string>('all');
   const [selectedVendorId, setSelectedVendorId] = useState<string>(vendors[0]?.id || '');
 
-  // Sub-menu Tagihan ke Pusat (bisa pilih Semua Vendor / Per Vendor + rentang tanggal)
+  // Sub-menu Tagihan Angkutan Klien
   const [pusatVendorFilter, setPusatVendorFilter] = useState<string>('all');
   const [pusatPayFilter, setPusatPayFilter] = useState<'unpaid' | 'paid' | 'all'>('unpaid');
   const [pusatDateFrom, setPusatDateFrom] = useState<string>('');
   const [pusatDateTo, setPusatDateTo] = useState<string>('');
+  const [clientName, setClientName] = useState<string>(appSettings?.defaultClientName || '');
+  const [companyName, setCompanyName] = useState<string>(
+    appSettings?.companyName || 'Smart Transportir'
+  );
+  const [showVendorColumn, setShowVendorColumn] = useState<boolean>(false);
   const [copiedPusatWa, setCopiedPusatWa] = useState(false);
   const [exportingPusatExcel, setExportingPusatExcel] = useState(false);
+  const [printers, setPrinters] = useState<DesktopPrinter[]>([]);
+  const [selectedPrinter, setSelectedPrinter] = useState<string>(
+    appSettings?.preferredPrinter || ''
+  );
+
+  const isDesktop = isElectronDesktop();
+
+  const refreshPrinters = async () => {
+    if (!isDesktop) return;
+    const list = await getDesktopPrinters();
+    setPrinters(list);
+    if (list.length > 0 && !selectedPrinter) {
+      const def = list.find((p) => p.isDefault) || list[0];
+      if (def) setSelectedPrinter(def.name);
+    }
+  };
+
+  React.useEffect(() => {
+    if (appSettings?.defaultClientName !== undefined) {
+      setClientName(appSettings.defaultClientName);
+    }
+  }, [appSettings?.defaultClientName]);
+
+  React.useEffect(() => {
+    if (appSettings?.companyName !== undefined) {
+      setCompanyName(appSettings.companyName || 'Smart Transportir');
+    }
+  }, [appSettings?.companyName]);
+
+  React.useEffect(() => {
+    if (appSettings?.preferredPrinter !== undefined) {
+      setSelectedPrinter(appSettings.preferredPrinter);
+    }
+  }, [appSettings?.preferredPrinter]);
+
+  React.useEffect(() => {
+    if (isDesktop && subMenu === 'tagihan-pusat') {
+      void refreshPrinters();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDesktop, subMenu]);
 
   const availableMonths = useMemo(() => {
     const months = new Set<string>();
@@ -99,6 +158,10 @@ export function DashboardTab({
     let totalTagihanPusat = 0;
     let totalOngkosVendor = 0;
     let totalKeuntungan = 0;
+    let takeProfit = 0;
+    let takeProfitCount = 0;
+    let profitOnTheGo = 0;
+    let profitOnTheGoCount = 0;
     let sjBelumBalikCount = 0;
     let pendingBongkarCount = 0;
 
@@ -111,6 +174,14 @@ export function DashboardTab({
         totalTagihanPusat += m.tagihanPusat;
         totalOngkosVendor += m.jumlahOngkosVendor;
         totalKeuntungan += m.keuntungan;
+
+        if (isRitaseTakeProfit(r)) {
+          takeProfit += m.keuntungan;
+          takeProfitCount += 1;
+        } else {
+          profitOnTheGo += m.keuntungan;
+          profitOnTheGoCount += 1;
+        }
 
         if (r.pusatPaymentStatus === 'Belum Dibayar Pusat') {
           tagihanPusatBelumDibayar += m.tagihanPusat;
@@ -137,6 +208,10 @@ export function DashboardTab({
       totalTagihanPusat,
       totalOngkosVendor,
       totalKeuntungan,
+      takeProfit,
+      takeProfitCount,
+      profitOnTheGo,
+      profitOnTheGoCount,
       sjBelumBalikCount,
       pendingBongkarCount,
       totalRitaseCount: filteredRitase.length,
@@ -281,42 +356,55 @@ export function DashboardTab({
   const handleCopyPusatWa = async () => {
     const scopeLabel =
       pusatVendorFilter === 'all'
-        ? 'Semua Vendor'
-        : vendorMap.get(pusatVendorFilter)?.name || 'Vendor Terpilih';
+        ? 'Semua Armada'
+        : vendorMap.get(pusatVendorFilter)?.name || 'Armada Terpilih';
 
-    const lines: string[] = [
-      '*REKAP TAGIHAN ANGKUTAN KE PUSAT*',
-      `Periode: ${pusatPeriodeLabel}`,
-      `Cakupan Vendor: ${scopeLabel}`,
-      '',
-    ];
+    const lines: string[] = ['*RINCIAN TAGIHAN ANGKUTAN*'];
+    if (clientName.trim()) {
+      lines.push(`Kepada Yth: ${clientName.trim()}`);
+    }
+    if (companyName.trim()) {
+      lines.push(`Dari: ${companyName.trim()}`);
+    }
+    lines.push(`Periode: ${pusatPeriodeLabel}`);
+    if (showVendorColumn) {
+      lines.push(`Armada: ${scopeLabel}`);
+    }
+    lines.push('');
 
     pusatBillingItems.forEach((r, idx) => {
       const m = computeRitaseMetrics(r);
-      const vName = vendorMap.get(r.vendorId)?.name || 'Vendor';
-      const ujPusatNote =
-        m.uangJalanPusat > 0 ? ` - UJ Pusat ${formatRp(m.uangJalanPusat)}` : '';
+      const vName = vendorMap.get(r.vendorId)?.name || 'Armada';
+      const vendorPart = showVendorColumn ? ` (${vName})` : '';
+      const ujNote =
+        m.uangJalanPusat > 0 ? ` - Pot. Uang Jalan ${formatRp(m.uangJalanPusat)}` : '';
       lines.push(
-        `${idx + 1}. ${formatTanggalPendek(r.tanggalMuat)} | ${r.nopol} (${vName}) | ${
+        `${idx + 1}. ${formatTanggalPendek(r.tanggalMuat)} | ${r.nopol}${vendorPart} | ${
           r.jenisMuatan
         } (${r.lokasiMuat} -> ${r.lokasiBongkar}) | ${formatRibuan(
           r.beratBongkarKg
-        )} Kg x ${formatRp(r.hargaPusatPerKg)}${ujPusatNote} = ${formatRp(m.tagihanPusat)}`
+        )} Kg x ${formatRp(r.hargaPusatPerKg)}${ujNote} = ${formatRp(m.tagihanPusat)}`
       );
     });
 
     lines.push('');
     lines.push(`Total Tonase Bongkar: ${formatRibuan(pusatBillingTotals.totalTonase)} Kg`);
     if (pusatBillingTotals.totalPotonganUjPusat > 0) {
-      lines.push(`Total Tagihan Bruto: ${formatRp(pusatBillingTotals.totalTagihanBrutoPusat)}`);
-      lines.push(`Potongan UJ Pusat: -${formatRp(pusatBillingTotals.totalPotonganUjPusat)}`);
+      lines.push(`Jumlah Tagihan: ${formatRp(pusatBillingTotals.totalTagihanBrutoPusat)}`);
+      lines.push(
+        `Potongan Uang Jalan: -${formatRp(pusatBillingTotals.totalPotonganUjPusat)}`
+      );
     }
-    lines.push(`*Total Sisa Tagihan ke Pusat: ${formatRp(pusatBillingTotals.totalTagihanPusat)}*`);
+    lines.push(
+      `*${
+        pusatBillingTotals.totalPotonganUjPusat > 0 ? 'Total Sisa Tagihan' : 'Total Tagihan'
+      }: ${formatRp(pusatBillingTotals.totalTagihanPusat)}*`
+    );
 
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
       setCopiedPusatWa(true);
-      onNotify('Ringkasan tagihan ke Pusat berhasil disalin untuk WhatsApp.');
+      onNotify('Rincian tagihan angkutan berhasil disalin untuk WhatsApp.');
       setTimeout(() => setCopiedPusatWa(false), 2500);
     } catch {
       onNotify('Gagal menyalin ke clipboard.');
@@ -329,17 +417,20 @@ export function DashboardTab({
     try {
       const scopeLabel =
         pusatVendorFilter === 'all'
-          ? 'Semua Vendor (Gabungan)'
-          : vendorMap.get(pusatVendorFilter)?.name || 'Vendor Terpilih';
+          ? 'Semua Armada'
+          : vendorMap.get(pusatVendorFilter)?.name || 'Armada Terpilih';
       const fileName = await exportTagihanPusatExcel({
         items: pusatBillingItems,
         vendorMap,
         scopeLabel,
         periodeLabel: pusatPeriodeLabel,
+        clientName: clientName.trim() || undefined,
+        companyName: companyName.trim() || 'Smart Transportir',
+        showVendorColumn,
       });
-      onNotify(`File Excel tagihan ke Pusat (${fileName}) berhasil dibuat.`);
+      onNotify(`File Excel tagihan angkutan (${fileName}) berhasil dibuat.`);
     } catch {
-      onNotify('Gagal mengekspor Excel tagihan ke Pusat.');
+      onNotify('Gagal mengekspor Excel tagihan angkutan.');
     } finally {
       setExportingPusatExcel(false);
     }
@@ -357,7 +448,7 @@ export function DashboardTab({
       ? 'Dashboard · Grafik & Analitik'
       : subMenu === 'per-vendor'
       ? 'Dashboard · Detail Per Vendor'
-      : 'Dashboard · Tagihan ke Pusat';
+      : 'Dashboard · Tagihan Klien';
 
   return (
     <div className="space-y-6">
@@ -369,8 +460,10 @@ export function DashboardTab({
           </h1>
           <p className="mt-1 text-sm text-slate-400">
             {subMenu === 'analitik'
-              ? 'Analisis grafik mingguan, bulanan, dan tahunan untuk profit, ritase, tonase, claim susut, dan arus uang jalan.'
-              : 'Keuntungan dihitung dari sisa Harga Pusat dikurangi Harga Jual ke Vendor.'}
+              ? 'Analisis grafik lingkaran untuk profit, ritase, tonase, claim susut aktif, dan arus uang jalan.'
+              : subMenu === 'tagihan-pusat'
+              ? 'Cetak dan ekspor invoice tagihan angkutan yang rapi untuk klien (tanpa data vendor maupun profit internal).'
+              : 'Take Profit mencatat keuntungan ritase yang sudah cair & lunas; Profit On The Go mencatat ritase yang masih berjalan.'}
           </p>
         </div>
 
@@ -416,21 +509,21 @@ export function DashboardTab({
         />
       )}
 
-      {/* 4 Kartu Ringkasan Utama — Hanya tampil di Dashboard Utama (ringkasan) */}
+      {/* 5 Kartu Ringkasan Utama — Hanya tampil di Dashboard Utama (ringkasan) */}
       {subMenu === 'ringkasan' && (
-        <div className="no-print grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="no-print grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
           <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-slate-400">
-                Tagihan ke Pusat Belum Dibayar
+                Piutang Tagihan Klien
               </span>
               <Receipt className="h-4 w-4 text-slate-500 shrink-0" />
             </div>
-            <div className="mt-3 font-mono text-2xl font-bold tracking-tight text-slate-100 tabular-nums">
+            <div className="mt-3 font-mono text-xl font-bold tracking-tight text-slate-100 tabular-nums">
               {formatRp(summary.tagihanPusatBelumDibayar)}
             </div>
             <p className="mt-2 text-xs text-slate-400">
-              {summary.countPusatBelumDibayar} ritase menunggu pembayaran dari Pusat
+              {summary.countPusatBelumDibayar} ritase menunggu pembayaran klien
             </p>
           </div>
 
@@ -442,7 +535,7 @@ export function DashboardTab({
               <Wallet className="h-4 w-4 text-slate-500 shrink-0" />
             </div>
             <div
-              className={`mt-3 font-mono text-2xl font-bold tracking-tight tabular-nums ${
+              className={`mt-3 font-mono text-xl font-bold tracking-tight tabular-nums ${
                 summary.sisaKewajibanVendor === 0 ? 'text-emerald-400' : 'text-amber-400'
               }`}
             >
@@ -451,26 +544,45 @@ export function DashboardTab({
             <p className="mt-2 text-xs text-slate-400">
               {summary.countVendorBelumLunas === 0
                 ? 'Semua tagihan vendor sudah lunas'
-                : `${summary.countVendorBelumLunas} ritase belum lunas (potong uang jalan)`}
+                : `${summary.countVendorBelumLunas} ritase belum lunas (potong UJ)`}
             </p>
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <div className="rounded-xl border border-emerald-900/60 bg-slate-900 p-5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-slate-400">
-                Keuntungan Bersih ({summary.totalRitaseCount} Ritase)
+              <span className="text-xs font-medium text-emerald-300">
+                Take Profit (Sudah Cair)
               </span>
               <TrendingUp className="h-4 w-4 text-emerald-400 shrink-0" />
             </div>
             <div
-              className={`mt-3 font-mono text-2xl font-bold tracking-tight tabular-nums ${
-                summary.totalKeuntungan >= 0 ? 'text-emerald-400' : 'text-rose-400'
+              className={`mt-3 font-mono text-xl font-bold tracking-tight tabular-nums ${
+                summary.takeProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'
               }`}
             >
-              {formatRp(summary.totalKeuntungan)}
+              {formatRp(summary.takeProfit)}
             </div>
-            <div className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-slate-400 tabular-nums">
-              <span>Pusat {formatRp(summary.totalTagihanBrutoPusat)}</span>
+            <p className="mt-2 text-xs text-slate-400 tabular-nums">
+              {summary.takeProfitCount} ritase sudah dibayar &amp; vendor lunas
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-sky-900/60 bg-slate-900 p-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-sky-300">
+                Profit On The Go (Berjalan)
+              </span>
+              <Clock3 className="h-4 w-4 text-sky-400 shrink-0" />
+            </div>
+            <div
+              className={`mt-3 font-mono text-xl font-bold tracking-tight tabular-nums ${
+                summary.profitOnTheGo >= 0 ? 'text-sky-300' : 'text-rose-400'
+              }`}
+            >
+              {formatRp(summary.profitOnTheGo)}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-x-1.5 text-xs text-slate-400 tabular-nums">
+              <span>{summary.profitOnTheGoCount} ritase proses</span>
               <span aria-hidden="true">·</span>
               <span>Margin {marginPersen.replace('.', ',')}%</span>
             </div>
@@ -489,7 +601,7 @@ export function DashboardTab({
             </div>
             <div className="mt-3 flex items-baseline gap-2">
               <span
-                className={`font-mono text-2xl font-bold tracking-tight tabular-nums ${
+                className={`font-mono text-xl font-bold tracking-tight tabular-nums ${
                   summary.sjBelumBalikCount > 0 ? 'text-amber-400' : 'text-emerald-400'
                 }`}
               >
@@ -499,7 +611,7 @@ export function DashboardTab({
             </div>
             <div className="mt-2 flex items-center justify-between gap-2">
               <span className="text-xs text-slate-400">
-                {summary.sjBelumBalikCount === 0 ? 'Semua SJ lengkap' : 'Menunggu dokumen balik'}
+                {summary.sjBelumBalikCount === 0 ? 'Semua SJ lengkap' : 'Menunggu dokumen'}
               </span>
               {summary.sjBelumBalikCount > 0 && (
                 <button
@@ -507,7 +619,7 @@ export function DashboardTab({
                   onClick={onGoToUnreturnedSj}
                   className="text-xs font-semibold text-blue-400 hover:underline whitespace-nowrap"
                 >
-                  Cek di Daftar Ritase
+                  Cek SJ
                 </button>
               )}
             </div>
@@ -550,12 +662,12 @@ export function DashboardTab({
             <div>
               <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
                 <Receipt className="h-4 w-4 text-emerald-400" />
-                Tagihan Semua Vendor ke Pusat
+                Tagihan Angkutan Klien (Siap Cetak)
               </div>
               <p className="mt-2 text-sm text-slate-400">
                 {summary.countPusatBelumDibayar === 0
-                  ? 'Seluruh tagihan ke Pusat pada periode ini sudah dibayar.'
-                  : `Terdapat ${summary.countPusatBelumDibayar} ritase yang belum dibayar oleh Pusat.`}
+                  ? 'Seluruh tagihan angkutan pada periode ini sudah dibayar.'
+                  : `Terdapat ${summary.countPusatBelumDibayar} ritase yang belum ditagihkan / dibayar oleh klien.`}
               </p>
             </div>
             <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between">
@@ -568,7 +680,7 @@ export function DashboardTab({
                 onClick={() => onChangeSubMenu('tagihan-pusat')}
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-400 hover:text-blue-300 whitespace-nowrap"
               >
-                Lihat Tagihan ke Pusat
+                Cetak Tagihan Klien
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
@@ -760,14 +872,66 @@ export function DashboardTab({
         </div>
       )}
 
-      {/* SUB-MENU 3: TAGIHAN SEMUA VENDOR KE PUSAT */}
+      {/* SUB-MENU 3: TAGIHAN ANGKUTAN KLIEN (BERSIH TANPA KATA PUSAT & TANPA PROFIT) */}
       {subMenu === 'tagihan-pusat' && (
         <div className="space-y-4">
           <div className="no-print rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4">
+            {/* Baris 1: Nama Klien, Nama Perusahaan Pengirim, Opsi Kolom Vendor */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div>
+                <label htmlFor="invoice-client-name" className="block text-xs font-semibold text-slate-300">
+                  Kepada Yth. (Nama Perusahaan / Klien)
+                </label>
+                <input
+                  id="invoice-client-name"
+                  type="text"
+                  value={clientName}
+                  onChange={(e) => setClientName(e.target.value)}
+                  onBlur={() =>
+                    onUpdateAppSettings?.({ defaultClientName: clientName.trim() })
+                  }
+                  placeholder="Contoh: PT Charoen Pokphand / Bagian Keuangan"
+                  className="mt-1.5 w-full min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="invoice-company-name" className="block text-xs font-semibold text-slate-300">
+                  Dari / Nama Usaha Anda
+                </label>
+                <input
+                  id="invoice-company-name"
+                  type="text"
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                  onBlur={() =>
+                    onUpdateAppSettings?.({
+                      companyName: companyName.trim() || 'Smart Transportir',
+                    })
+                  }
+                  placeholder="Smart Transportir"
+                  className="mt-1.5 w-full min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                />
+              </div>
+
+              <div className="flex flex-col justify-end">
+                <label className="flex min-h-[40px] cursor-pointer items-center gap-2.5 rounded-lg border border-slate-800 bg-slate-950 px-3.5 py-2 text-xs font-medium text-slate-200 select-none">
+                  <input
+                    type="checkbox"
+                    checked={showVendorColumn}
+                    onChange={(e) => setShowVendorColumn(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-600 bg-slate-900 text-blue-500 focus:ring-blue-500"
+                  />
+                  <span>Tampilkan kolom nama vendor di cetakan</span>
+                </label>
+              </div>
+            </div>
+
+            {/* Baris 2: Filter Armada, Status Pembayaran Klien, Rentang Tanggal, Total Tagihan */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
               <div>
                 <label htmlFor="pusat-vendor-filter" className="block text-xs font-semibold text-slate-300">
-                  Cakupan Vendor
+                  Filter Armada / Vendor
                 </label>
                 <select
                   id="pusat-vendor-filter"
@@ -775,7 +939,7 @@ export function DashboardTab({
                   onChange={(e) => setPusatVendorFilter(e.target.value)}
                   className="mt-1.5 w-full min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-medium text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                 >
-                  <option value="all">Semua Vendor (Gabungan)</option>
+                  <option value="all">Semua Armada (Gabungan)</option>
                   {vendors.map((v) => (
                     <option key={v.id} value={v.id}>
                       {v.name}
@@ -786,7 +950,7 @@ export function DashboardTab({
 
               <div>
                 <label htmlFor="pusat-pay-filter" className="block text-xs font-semibold text-slate-300">
-                  Status Pembayaran Pusat
+                  Status Pembayaran Klien
                 </label>
                 <select
                   id="pusat-pay-filter"
@@ -796,8 +960,8 @@ export function DashboardTab({
                   }
                   className="mt-1.5 w-full min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                 >
-                  <option value="unpaid">Belum Dibayar Pusat</option>
-                  <option value="paid">Sudah Dibayar Pusat</option>
+                  <option value="unpaid">Belum Dibayar</option>
+                  <option value="paid">Sudah Dibayar</option>
                   <option value="all">Semua Status</option>
                 </select>
               </div>
@@ -844,14 +1008,53 @@ export function DashboardTab({
 
               <div className="flex flex-col justify-end rounded-lg border border-slate-800 bg-slate-950 px-4 py-2.5">
                 <div className="text-[11px] font-medium text-slate-400">
-                  Tagihan ke Pusat ({pusatBillingItems.length} Ritase · Untung{' '}
-                  {formatRp(pusatBillingTotals.totalKeuntungan)})
+                  Total Tagihan ({pusatBillingItems.length} Ritase ·{' '}
+                  {formatRibuan(pusatBillingTotals.totalTonase)} Kg)
                 </div>
                 <div className="font-mono text-lg font-bold text-slate-100 tabular-nums">
                   {formatRp(pusatBillingTotals.totalTagihanPusat)}
                 </div>
               </div>
             </div>
+
+            {/* Pilihan Printer Windows PC */}
+            {isDesktop && (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-3.5 py-2.5">
+                <label htmlFor="pusat-printer-select" className="text-xs font-semibold text-slate-300 whitespace-nowrap">
+                  Printer PC:
+                </label>
+                <select
+                  id="pusat-printer-select"
+                  value={selectedPrinter}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setSelectedPrinter(next);
+                    onUpdateAppSettings?.({ preferredPrinter: next });
+                  }}
+                  className="min-h-[36px] flex-1 min-w-[200px] max-w-sm rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                >
+                  {printers.length === 0 ? (
+                    <option value="">Printer Default Windows</option>
+                  ) : (
+                    printers.map((p) => (
+                      <option key={p.name} value={p.name}>
+                        {p.displayName || p.name}
+                        {p.isDefault ? ' (Default)' : ''}
+                      </option>
+                    ))
+                  )}
+                </select>
+                <button
+                  type="button"
+                  onClick={refreshPrinters}
+                  title="Muat ulang daftar printer"
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300 hover:bg-slate-800"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Refresh Printer
+                </button>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3">
               <button
@@ -862,12 +1065,12 @@ export function DashboardTab({
                     .filter((r) => r.pusatPaymentStatus === 'Belum Dibayar Pusat')
                     .map((r) => r.id);
                   onMarkMultiplePusatPaid(unpaidIds);
-                  onNotify(`${unpaidIds.length} tagihan ke Pusat ditandai Sudah Dibayar.`);
+                  onNotify(`${unpaidIds.length} tagihan ditandai Sudah Dibayar.`);
                 }}
                 className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-700 bg-emerald-950/70 px-3.5 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-900/60 disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
               >
                 <CheckCircle2 className="h-4 w-4" />
-                Tandai Semua Sudah Dibayar Pusat ({pusatBillingTotals.unpaidCount})
+                Tandai Semua Sudah Dibayar ({pusatBillingTotals.unpaidCount})
               </button>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -895,58 +1098,102 @@ export function DashboardTab({
                   {exportingPusatExcel ? 'Menyiapkan...' : 'Download Excel (.xlsx)'}
                 </button>
 
-                {isElectronDesktop() && (
+                {isDesktop ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={pusatBillingItems.length === 0}
+                      onClick={() =>
+                        savePageAsPdf(`Tagihan-Angkutan-${getTodayIso()}.pdf`, onNotify)
+                      }
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-blue-700 bg-blue-950/70 px-3.5 py-1.5 text-xs font-semibold text-blue-200 hover:bg-blue-900/60 disabled:opacity-45 whitespace-nowrap"
+                    >
+                      <FileDown className="h-3.5 w-3.5" />
+                      Simpan PDF
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={pusatBillingItems.length === 0}
+                      onClick={() =>
+                        printCurrentPage({
+                          deviceName: selectedPrinter,
+                          silent: true,
+                          onNotify,
+                        })
+                      }
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-45 whitespace-nowrap"
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      Print Langsung
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={pusatBillingItems.length === 0}
+                      onClick={() =>
+                        printCurrentPage({
+                          deviceName: selectedPrinter,
+                          silent: false,
+                          onNotify,
+                        })
+                      }
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-45 whitespace-nowrap"
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      Print (Dialog)
+                    </button>
+                  </>
+                ) : (
                   <button
                     type="button"
                     disabled={pusatBillingItems.length === 0}
-                    onClick={() =>
-                      savePageAsPdf(`Tagihan-Ke-Pusat-${getTodayIso()}.pdf`, onNotify)
-                    }
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-blue-700 bg-blue-950/70 px-3.5 py-1.5 text-xs font-semibold text-blue-200 hover:bg-blue-900/60 disabled:opacity-45 whitespace-nowrap"
+                    onClick={() => printCurrentPage({ onNotify })}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-45 whitespace-nowrap"
                   >
-                    <FileDown className="h-3.5 w-3.5" />
-                    Simpan PDF
+                    <Printer className="h-3.5 w-3.5" />
+                    Cetak / Print Tagihan
                   </button>
                 )}
-
-                <button
-                  type="button"
-                  disabled={pusatBillingItems.length === 0}
-                  onClick={() => printCurrentPage()}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-45 whitespace-nowrap"
-                >
-                  <Printer className="h-3.5 w-3.5" />
-                  Cetak / Print Tagihan Pusat
-                </button>
               </div>
             </div>
           </div>
 
           {pusatPendingBongkarCount > 0 && (
             <div className="no-print rounded-xl border border-amber-700/60 bg-amber-950/35 px-4 py-3 text-xs text-amber-200">
-              Ada <strong className="text-amber-100">{pusatPendingBongkarCount} ritase</strong> belum diisi Berat Bongkar, sehingga belum dimasukkan ke tagihan Pusat.
+              Ada <strong className="text-amber-100">{pusatPendingBongkarCount} ritase</strong> belum diisi Berat Bongkar, sehingga belum dimasukkan ke tagihan.
             </div>
           )}
 
-          {/* Printable White Paper Preview for Pusat Billing */}
+          {/* Printable White Paper Preview — Bebas kata "Pusat" & bebas data profit/vendor internal */}
           <div className="print-only-container rounded-xl border border-slate-700 bg-white p-5 sm:p-8 text-black">
             <h2 className="text-center text-lg font-bold tracking-tight text-black sm:text-xl">
-              Rekap Tagihan Angkutan ke Pusat
+              RINCIAN TAGIHAN ANGKUTAN
             </h2>
 
             <div className="mt-4 mb-4 grid grid-cols-1 gap-y-1 text-xs text-black sm:grid-cols-2 sm:gap-x-6 sm:text-sm">
               <div className="grid grid-cols-[120px_12px_1fr] gap-y-1">
-                <div className="font-semibold">Kepada</div>
+                <div className="font-semibold">Kepada Yth.</div>
                 <div className="font-semibold">:</div>
-                <div className="font-semibold">Pusat</div>
-
-                <div className="font-semibold">Cakupan Vendor</div>
-                <div className="font-semibold">:</div>
-                <div>
-                  {pusatVendorFilter === 'all'
-                    ? 'Semua Vendor (Gabungan)'
-                    : vendorMap.get(pusatVendorFilter)?.name || '-'}
+                <div className="font-semibold">
+                  {clientName.trim() || 'Pimpinan / Bagian Keuangan'}
                 </div>
+
+                <div className="font-semibold">Dari</div>
+                <div className="font-semibold">:</div>
+                <div>{companyName.trim() || 'Smart Transportir'}</div>
+
+                {showVendorColumn && (
+                  <>
+                    <div className="font-semibold">Armada</div>
+                    <div className="font-semibold">:</div>
+                    <div>
+                      {pusatVendorFilter === 'all'
+                        ? 'Semua Armada'
+                        : vendorMap.get(pusatVendorFilter)?.name || '-'}
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="grid grid-cols-[120px_12px_1fr] gap-y-1 sm:justify-end">
@@ -962,7 +1209,7 @@ export function DashboardTab({
 
             {pusatBillingItems.length === 0 ? (
               <div className="py-10 text-center text-sm text-slate-500">
-                Tidak ada data tagihan ke Pusat untuk filter saat ini.
+                Tidak ada data tagihan angkutan untuk filter saat ini.
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -973,8 +1220,10 @@ export function DashboardTab({
                       <th className="border border-slate-900 px-2 py-2 text-center whitespace-nowrap">
                         Tanggal
                       </th>
-                      {pusatVendorFilter === 'all' && (
-                        <th className="border border-slate-900 px-2 py-2 text-left">Vendor</th>
+                      {showVendorColumn && (
+                        <th className="border border-slate-900 px-2 py-2 text-left">
+                          Armada / Vendor
+                        </th>
                       )}
                       <th className="border border-slate-900 px-2 py-2 text-center whitespace-nowrap">
                         Nopol
@@ -989,19 +1238,23 @@ export function DashboardTab({
                       <th className="border border-slate-900 px-2 py-2 text-right whitespace-nowrap">
                         Harga/Kg
                       </th>
-                      <th className="border border-slate-900 px-2 py-2 text-right whitespace-nowrap">
-                        Tagihan Bruto
-                      </th>
                       {pusatBillingTotals.totalPotonganUjPusat > 0 && (
-                        <th className="border border-slate-900 px-2 py-2 text-right whitespace-nowrap">
-                          Pot. UJ Pusat
-                        </th>
+                        <>
+                          <th className="border border-slate-900 px-2 py-2 text-right whitespace-nowrap">
+                            Jumlah Tagihan
+                          </th>
+                          <th className="border border-slate-900 px-2 py-2 text-right whitespace-nowrap">
+                            Pot. Uang Jalan
+                          </th>
+                        </>
                       )}
                       <th className="border border-slate-900 px-2 py-2 text-right whitespace-nowrap">
-                        Tagihan Bersih
+                        {pusatBillingTotals.totalPotonganUjPusat > 0
+                          ? 'Sisa Tagihan'
+                          : 'Total Tagihan'}
                       </th>
                       <th className="no-print border border-slate-900 px-2 py-2 text-center whitespace-nowrap">
-                        Status Bayar Pusat (1-Klik)
+                        Status Bayar (1-Klik)
                       </th>
                     </tr>
                   </thead>
@@ -1017,7 +1270,7 @@ export function DashboardTab({
                           <td className="border border-slate-900 px-2 py-1.5 text-center font-mono whitespace-nowrap tabular-nums">
                             {formatTanggalPendek(r.tanggalMuat)}
                           </td>
-                          {pusatVendorFilter === 'all' && (
+                          {showVendorColumn && (
                             <td className="border border-slate-900 px-2 py-1.5">
                               {vendorMap.get(r.vendorId)?.name || '-'}
                             </td>
@@ -1035,13 +1288,15 @@ export function DashboardTab({
                           <td className="border border-slate-900 px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">
                             {formatRp(r.hargaPusatPerKg)}
                           </td>
-                          <td className="border border-slate-900 px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">
-                            {formatRp(m.tagihanBrutoPusat)}
-                          </td>
                           {pusatBillingTotals.totalPotonganUjPusat > 0 && (
-                            <td className="border border-slate-900 px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">
-                              {m.uangJalanPusat > 0 ? formatRp(m.uangJalanPusat) : '-'}
-                            </td>
+                            <>
+                              <td className="border border-slate-900 px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">
+                                {formatRp(m.tagihanBrutoPusat)}
+                              </td>
+                              <td className="border border-slate-900 px-2 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">
+                                {m.uangJalanPusat > 0 ? formatRp(m.uangJalanPusat) : '-'}
+                              </td>
+                            </>
                           )}
                           <td className="border border-slate-900 px-2 py-1.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
                             {formatRp(m.tagihanPusat)}
@@ -1053,8 +1308,8 @@ export function DashboardTab({
                                 onTogglePusatPaymentStatus(r.id);
                                 onNotify(
                                   isPusatPaid
-                                    ? `Tagihan Pusat ${r.nopol} diubah menjadi Belum Dibayar.`
-                                    : `Tagihan Pusat ${r.nopol} ditandai Sudah Dibayar.`
+                                    ? `Tagihan ${r.nopol} diubah menjadi Belum Dibayar.`
+                                    : `Tagihan ${r.nopol} ditandai Sudah Dibayar.`
                                 );
                               }}
                               className={`inline-flex min-h-[28px] items-center gap-1 rounded border px-2 py-1 text-[11px] font-bold transition-colors ${
@@ -1072,22 +1327,26 @@ export function DashboardTab({
                     })}
                     <tr className="print-row-highlight bg-slate-200 font-bold text-black">
                       <td
-                        colSpan={pusatVendorFilter === 'all' ? 8 : 7}
+                        colSpan={7 + (showVendorColumn ? 1 : 0)}
                         className="border border-slate-900 px-3 py-2 text-right"
                       >
-                        Total Sisa Tagihan ke Pusat
+                        {pusatBillingTotals.totalPotonganUjPusat > 0
+                          ? 'Total Sisa Tagihan Angkutan'
+                          : 'Total Tagihan Angkutan'}
                       </td>
                       <td className="border border-slate-900 px-2 py-2 text-right font-mono tabular-nums">
                         {formatRibuan(pusatBillingTotals.totalTonase)}
                       </td>
                       <td className="border border-slate-900 px-2 py-2"></td>
-                      <td className="border border-slate-900 px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap">
-                        {formatRp(pusatBillingTotals.totalTagihanBrutoPusat)}
-                      </td>
                       {pusatBillingTotals.totalPotonganUjPusat > 0 && (
-                        <td className="border border-slate-900 px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap">
-                          {formatRp(pusatBillingTotals.totalPotonganUjPusat)}
-                        </td>
+                        <>
+                          <td className="border border-slate-900 px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap">
+                            {formatRp(pusatBillingTotals.totalTagihanBrutoPusat)}
+                          </td>
+                          <td className="border border-slate-900 px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap">
+                            {formatRp(pusatBillingTotals.totalPotonganUjPusat)}
+                          </td>
+                        </>
                       )}
                       <td className="border border-slate-900 px-2 py-2 text-right font-mono tabular-nums whitespace-nowrap">
                         {formatRp(pusatBillingTotals.totalTagihanPusat)}

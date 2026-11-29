@@ -23,8 +23,8 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: './',
-          name: 'NiagaAngkut — Operasional Transportasi Curah',
-          short_name: 'NiagaAngkut',
+          name: 'Smart Transportir — Operasional Transportasi Curah',
+          short_name: 'Smart Transportir',
           description:
             'Aplikasi operasional broker transportasi barang curah multi-vendor untuk pencatatan ritase, susut timbangan, profit, serta cetak rincian ongkos pembayaran vendor.',
           theme_color: '#0f172a',

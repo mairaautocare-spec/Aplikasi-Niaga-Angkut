@@ -39,7 +39,7 @@ async function saveWorkbookFile(
     const base64 = arrayBufferToBase64(await blob.arrayBuffer());
     try {
       await Filesystem.writeFile({
-        path: `NiagaAngkut/${fileName}`,
+        path: `SmartTransportir/${fileName}`,
         data: base64,
         directory: Directory.Documents,
         recursive: true,
@@ -602,7 +602,7 @@ export async function exportDaftarRitaseExcel(
   const rows: SheetData = [
     makeSpannedRow(
       {
-        value: 'DAFTAR & KONTROL RITASE - NIAGAANGKUT',
+        value: 'DAFTAR & KONTROL RITASE - SMART TRANSPORTIR',
         type: String,
         fontWeight: 'bold',
         fontSize: 14,
@@ -763,33 +763,97 @@ export async function exportTagihanPusatExcel(params: {
   vendorMap: Map<string, Vendor>;
   scopeLabel: string;
   periodeLabel: string;
+  clientName?: string;
+  companyName?: string;
+  showVendorColumn?: boolean;
 }): Promise<string> {
-  const { items, vendorMap, scopeLabel, periodeLabel } = params;
-  const totalCols = 17;
+  const {
+    items,
+    vendorMap,
+    scopeLabel,
+    periodeLabel,
+    clientName,
+    companyName,
+    showVendorColumn = false,
+  } = params;
+
+  let totalTonase = 0;
+  let totalTagihanBruto = 0;
+  let totalPotonganUj = 0;
+  let totalTagihanBersih = 0;
+
+  for (const r of items) {
+    const m = computeRitaseMetrics(r);
+    totalTonase += r.beratBongkarKg || 0;
+    totalTagihanBruto += m.tagihanBrutoPusat;
+    totalPotonganUj += m.uangJalanPusat;
+    totalTagihanBersih += m.tagihanPusat;
+  }
+
+  const hasPotonganUj = totalPotonganUj > 0;
+  const totalCols = 11 + (showVendorColumn ? 1 : 0) + (hasPotonganUj ? 2 : 0);
+  const labelSpan = 8 + (showVendorColumn ? 1 : 0);
+
   const columns: SheetOptionsColumn[] = [
     { width: 6 },
     { width: 13 },
-    { width: 22 },
+    ...(showVendorColumn ? [{ width: 22 }] : []),
     { width: 14 },
     { width: 16 },
     { width: 18 },
     { width: 18 },
     { width: 18 },
-    { width: 15 },
+    { width: 16 },
     { width: 17 },
-    { width: 20 },
-    { width: 18 },
-    { width: 20 },
-    { width: 18 },
-    { width: 20 },
-    { width: 20 },
-    { width: 20 },
+    ...(hasPotonganUj ? [{ width: 20 }, { width: 20 }] : []),
+    { width: 22 },
   ];
+
+  const headerMetaParts: string[] = [];
+  if (clientName && clientName.trim()) {
+    headerMetaParts.push(`Kepada Yth: ${clientName.trim()}`);
+  }
+  if (companyName && companyName.trim()) {
+    headerMetaParts.push(`Dari: ${companyName.trim()}`);
+  }
+  headerMetaParts.push(`Periode: ${periodeLabel}`);
+  if (showVendorColumn) {
+    headerMetaParts.push(`Armada: ${scopeLabel}`);
+  }
+
+  const tableHeader: Row = [
+    { value: 'No', type: String, align: 'center', ...HEADER_CELL_BASE },
+    { value: 'Tanggal', type: String, align: 'center', ...HEADER_CELL_BASE },
+  ];
+  if (showVendorColumn) {
+    tableHeader.push({ value: 'Armada / Vendor', type: String, align: 'left', ...HEADER_CELL_BASE });
+  }
+  tableHeader.push(
+    { value: 'Nopol', type: String, align: 'center', ...HEADER_CELL_BASE },
+    { value: 'Sopir', type: String, align: 'left', ...HEADER_CELL_BASE },
+    { value: 'Jenis Muatan', type: String, align: 'left', ...HEADER_CELL_BASE },
+    { value: 'Muat', type: String, align: 'left', ...HEADER_CELL_BASE },
+    { value: 'Bongkar', type: String, align: 'left', ...HEADER_CELL_BASE },
+    { value: 'Tonase Bongkar (Kg)', type: String, align: 'right', ...HEADER_CELL_BASE },
+    { value: 'Harga/Kg (Rp)', type: String, align: 'right', ...HEADER_CELL_BASE }
+  );
+  if (hasPotonganUj) {
+    tableHeader.push(
+      { value: 'Jumlah Tagihan (Rp)', type: String, align: 'right', ...HEADER_CELL_BASE },
+      { value: 'Pot. Uang Jalan (Rp)', type: String, align: 'right', ...HEADER_CELL_BASE }
+    );
+  }
+  tableHeader.push({
+    value: hasPotonganUj ? 'Sisa Tagihan (Rp)' : 'Total Tagihan (Rp)',
+    type: String,
+    align: 'right',
+    ...HEADER_CELL_BASE,
+  });
 
   const rows: SheetData = [
     makeSpannedRow(
       {
-        value: 'REKAP TAGIHAN ANGKUTAN KE PUSAT',
+        value: 'RINCIAN TAGIHAN ANGKUTAN',
         type: String,
         fontWeight: 'bold',
         fontSize: 14,
@@ -802,89 +866,85 @@ export async function exportTagihanPusatExcel(params: {
     ),
     makeSpannedRow(
       {
-        value: `Vendor : ${scopeLabel}   |   Periode : ${periodeLabel}`,
+        value: headerMetaParts.join('   |   '),
         type: String,
         columnSpan: totalCols,
       },
       totalCols
     ),
     [],
-    [
-      { value: 'No', type: String, align: 'center', ...HEADER_CELL_BASE },
-      { value: 'Tanggal Muat', type: String, align: 'center', ...HEADER_CELL_BASE },
-      { value: 'Vendor', type: String, align: 'left', ...HEADER_CELL_BASE },
-      { value: 'Nopol', type: String, align: 'center', ...HEADER_CELL_BASE },
-      { value: 'Sopir', type: String, align: 'left', ...HEADER_CELL_BASE },
-      { value: 'Jenis Muatan', type: String, align: 'left', ...HEADER_CELL_BASE },
-      { value: 'Muat', type: String, align: 'left', ...HEADER_CELL_BASE },
-      { value: 'Bongkar', type: String, align: 'left', ...HEADER_CELL_BASE },
-      { value: 'Tonase Bongkar (Kg)', type: String, align: 'right', ...HEADER_CELL_BASE },
-      { value: 'Harga Pusat/Kg (Rp)', type: String, align: 'right', ...HEADER_CELL_BASE },
-      { value: 'Tagihan Bruto (Rp)', type: String, align: 'right', ...HEADER_CELL_BASE },
-      { value: 'Pot. UJ Pusat (Rp)', type: String, align: 'right', ...HEADER_CELL_BASE },
-      { value: 'Sisa Tagihan Pusat (Rp)', type: String, align: 'right', ...HEADER_CELL_BASE },
-      { value: 'Harga Vendor/Kg (Rp)', type: String, align: 'right', ...HEADER_CELL_BASE },
-      { value: 'Ongkos Vendor (Rp)', type: String, align: 'right', ...HEADER_CELL_BASE },
-      { value: 'Keuntungan (Rp)', type: String, align: 'right', ...HEADER_CELL_BASE },
-      { value: 'Status Bayar Pusat', type: String, align: 'center', ...HEADER_CELL_BASE },
-    ],
+    tableHeader,
   ];
-
-  let totalTonase = 0;
-  let totalTagihanBruto = 0;
-  let totalPotUjPusat = 0;
-  let totalTagihanPusat = 0;
-  let totalOngkosVendor = 0;
-  let totalKeuntungan = 0;
 
   items.forEach((r, idx) => {
     const m = computeRitaseMetrics(r);
-    totalTonase += r.beratBongkarKg || 0;
-    totalTagihanBruto += m.tagihanBrutoPusat;
-    totalPotUjPusat += m.uangJalanPusat;
-    totalTagihanPusat += m.tagihanPusat;
-    totalOngkosVendor += m.jumlahOngkosVendor;
-    totalKeuntungan += m.keuntungan;
-
-    rows.push([
+    const row: Row = [
       { value: idx + 1, type: Number, align: 'center', ...DATA_CELL_BASE },
       { value: formatTanggalPendek(r.tanggalMuat), type: String, align: 'center', ...DATA_CELL_BASE },
-      { value: vendorMap.get(r.vendorId)?.name || '-', type: String, align: 'left', ...DATA_CELL_BASE },
+    ];
+    if (showVendorColumn) {
+      row.push({
+        value: vendorMap.get(r.vendorId)?.name || '-',
+        type: String,
+        align: 'left',
+        ...DATA_CELL_BASE,
+      });
+    }
+    row.push(
       { value: r.nopol, type: String, align: 'center', fontWeight: 'bold', ...DATA_CELL_BASE },
       { value: r.namaSopir, type: String, align: 'left', ...DATA_CELL_BASE },
       { value: r.jenisMuatan, type: String, align: 'left', ...DATA_CELL_BASE },
       { value: r.lokasiMuat, type: String, align: 'left', ...DATA_CELL_BASE },
       { value: r.lokasiBongkar, type: String, align: 'left', ...DATA_CELL_BASE },
       { value: r.beratBongkarKg || 0, type: Number, format: FORMAT_KG, align: 'right', ...DATA_CELL_BASE },
-      { value: r.hargaPusatPerKg || 0, type: Number, format: FORMAT_RP, align: 'right', ...DATA_CELL_BASE },
-      { value: m.tagihanBrutoPusat, type: Number, format: FORMAT_RP, align: 'right', ...DATA_CELL_BASE },
-      { value: m.uangJalanPusat, type: Number, format: FORMAT_RP, align: 'right', ...DATA_CELL_BASE },
-      { value: m.tagihanPusat, type: Number, format: FORMAT_RP, align: 'right', fontWeight: 'bold', ...DATA_CELL_BASE },
-      { value: r.hargaJualVendorPerKg || 0, type: Number, format: FORMAT_RP, align: 'right', ...DATA_CELL_BASE },
-      { value: m.jumlahOngkosVendor, type: Number, format: FORMAT_RP, align: 'right', ...DATA_CELL_BASE },
-      { value: m.keuntungan, type: Number, format: FORMAT_RP, align: 'right', ...DATA_CELL_BASE },
-      { value: r.pusatPaymentStatus, type: String, align: 'center', ...DATA_CELL_BASE },
-    ]);
+      { value: r.hargaPusatPerKg || 0, type: Number, format: FORMAT_RP, align: 'right', ...DATA_CELL_BASE }
+    );
+    if (hasPotonganUj) {
+      row.push(
+        { value: m.tagihanBrutoPusat, type: Number, format: FORMAT_RP, align: 'right', ...DATA_CELL_BASE },
+        { value: m.uangJalanPusat, type: Number, format: FORMAT_RP, align: 'right', ...DATA_CELL_BASE }
+      );
+    }
+    row.push({
+      value: m.tagihanPusat,
+      type: Number,
+      format: FORMAT_RP,
+      align: 'right',
+      fontWeight: 'bold',
+      ...DATA_CELL_BASE,
+    });
+    rows.push(row);
   });
 
-  rows.push([
-    ...makeSpannedCellBlock('TOTAL SISA TAGIHAN KE PUSAT', 8, { ...HIGHLIGHT_CELL_BASE, align: 'right' }),
+  const totalRow: Row = [
+    ...makeSpannedCellBlock(
+      hasPotonganUj ? 'TOTAL SISA TAGIHAN ANGKUTAN' : 'TOTAL TAGIHAN ANGKUTAN',
+      labelSpan,
+      { ...HIGHLIGHT_CELL_BASE, align: 'right' }
+    ),
     { value: totalTonase, type: Number, format: FORMAT_KG, align: 'right', ...HIGHLIGHT_CELL_BASE },
     { value: '', type: String, ...HIGHLIGHT_CELL_BASE },
-    { value: totalTagihanBruto, type: Number, format: FORMAT_RP, align: 'right', ...HIGHLIGHT_CELL_BASE },
-    { value: totalPotUjPusat, type: Number, format: FORMAT_RP, align: 'right', ...HIGHLIGHT_CELL_BASE },
-    { value: totalTagihanPusat, type: Number, format: FORMAT_RP, align: 'right', ...HIGHLIGHT_CELL_BASE },
-    { value: '', type: String, ...HIGHLIGHT_CELL_BASE },
-    { value: totalOngkosVendor, type: Number, format: FORMAT_RP, align: 'right', ...HIGHLIGHT_CELL_BASE },
-    { value: totalKeuntungan, type: Number, format: FORMAT_RP, align: 'right', ...HIGHLIGHT_CELL_BASE },
-    { value: '', type: String, ...HIGHLIGHT_CELL_BASE },
-  ]);
+  ];
+  if (hasPotonganUj) {
+    totalRow.push(
+      { value: totalTagihanBruto, type: Number, format: FORMAT_RP, align: 'right', ...HIGHLIGHT_CELL_BASE },
+      { value: totalPotonganUj, type: Number, format: FORMAT_RP, align: 'right', ...HIGHLIGHT_CELL_BASE }
+    );
+  }
+  totalRow.push({
+    value: totalTagihanBersih,
+    type: Number,
+    format: FORMAT_RP,
+    align: 'right',
+    ...HIGHLIGHT_CELL_BASE,
+  });
+  rows.push(totalRow);
 
-  const fileName = `Tagihan-Pusat-${getTodayIso()}.xlsx`;
+  const fileName = `Tagihan-Angkutan-${getTodayIso()}.xlsx`;
   await saveWorkbookFile(
     rows,
     {
-      sheet: 'Tagihan ke Pusat',
+      sheet: 'Tagihan Angkutan',
       orientation: 'landscape',
       columns,
     },

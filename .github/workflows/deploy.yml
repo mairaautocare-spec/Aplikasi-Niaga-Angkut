@@ -1,4 +1,4 @@
-name: Deploy NiagaAngkut ke GitHub Pages
+name: Deploy Smart Transportir ke GitHub Pages
 
 on:
   push:

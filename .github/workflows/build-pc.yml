@@ -1,4 +1,4 @@
-name: Build Aplikasi PC Windows (NiagaAngkut)
+name: Build Aplikasi PC Windows (Smart Transportir)
 
 on:
   push:
@@ -53,24 +53,24 @@ jobs:
       - name: Siapkan file EXE PC
         shell: bash
         run: |
-          SETUP_PATH="desktop/release/NiagaAngkut-Setup.exe"
-          PORTABLE_PATH="desktop/release/NiagaAngkut-Portable.exe"
+          SETUP_PATH="desktop/release/SmartTransportir-Setup.exe"
+          PORTABLE_PATH="desktop/release/SmartTransportir-Portable.exe"
           if [ ! -f "$SETUP_PATH" ] || [ ! -f "$PORTABLE_PATH" ]; then
             echo "Error: File EXE tidak ditemukan di desktop/release/"
             ls -la desktop/release || true
             exit 1
           fi
-          cp "$SETUP_PATH" NiagaAngkut-Setup.exe
-          cp "$PORTABLE_PATH" NiagaAngkut-Portable.exe
-          ls -lh NiagaAngkut-Setup.exe NiagaAngkut-Portable.exe
+          cp "$SETUP_PATH" SmartTransportir-Setup.exe
+          cp "$PORTABLE_PATH" SmartTransportir-Portable.exe
+          ls -lh SmartTransportir-Setup.exe SmartTransportir-Portable.exe
 
       - name: Upload File EXE ke Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: NiagaAngkut-PC-Windows
+          name: SmartTransportir-PC-Windows
           path: |
-            NiagaAngkut-Setup.exe
-            NiagaAngkut-Portable.exe
+            SmartTransportir-Setup.exe
+            SmartTransportir-Portable.exe
           if-no-files-found: error
           retention-days: 30
 
@@ -81,9 +81,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if gh release view latest-pc >/dev/null 2>&1; then
-            gh release upload latest-pc NiagaAngkut-Setup.exe NiagaAngkut-Portable.exe --clobber
+            gh release upload latest-pc SmartTransportir-Setup.exe SmartTransportir-Portable.exe --clobber
           else
-            gh release create latest-pc NiagaAngkut-Setup.exe NiagaAngkut-Portable.exe \
-              --title "NiagaAngkut PC Windows (.exe)" \
-              --notes "Pilih NiagaAngkut-Setup.exe untuk install di PC/Laptop Windows (otomatis membuat shortcut Desktop), atau NiagaAngkut-Portable.exe untuk langsung jalankan tanpa instalasi."
+            gh release create latest-pc SmartTransportir-Setup.exe SmartTransportir-Portable.exe \
+              --title "Smart Transportir PC Windows (.exe)" \
+              --notes "Pilih SmartTransportir-Setup.exe untuk install di PC/Laptop Windows (otomatis membuat shortcut Desktop), atau SmartTransportir-Portable.exe untuk langsung jalankan tanpa instalasi."
           fi

@@ -1,0 +1,297 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Boot connection health check document
+    match /test/connection {
+      allow get: if true;
+      allow list, create, update, delete: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isNonNegNumber(val) {
+      return (val is int || val is float) && val >= 0;
+    }
+
+    function isOptionalStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalNonNegNum(data, key) {
+      return !(key in data) || isNonNegNumber(data[key]);
+    }
+
+    function isValidVendor(data, docId, userId) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'name', 'paymentInfo', 'createdAt', 'serverCreatedAt', 'serverUpdatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'ownerId', 'name', 'paymentInfo', 'contactPerson', 'notes', 'createdAt', 'serverCreatedAt', 'serverUpdatedAt'
+      ])
+      && data.id == docId
+      && isValidId(data.id)
+      && data.ownerId == userId
+      && data.name is string && data.name.size() >= 1 && data.name.size() <= 150
+      && data.paymentInfo is string && data.paymentInfo.size() <= 300
+      && isOptionalStr(data, 'contactPerson', 120)
+      && isOptionalStr(data, 'notes', 500)
+      && data.createdAt is string && data.createdAt.size() <= 32
+      && data.serverCreatedAt is timestamp
+      && data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidRitase(data, docId, userId) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'tanggalMuat', 'vendorId', 'nopol', 'namaSopir',
+        'jenisMuatan', 'lokasiMuat', 'lokasiBongkar', 'beratMuatKg', 'beratBongkarKg',
+        'hargaPusatPerKg', 'hargaJualVendorPerKg', 'uangJalan',
+        'docStatus', 'vendorPaymentStatus', 'pusatPaymentStatus',
+        'createdAt', 'updatedAt', 'serverCreatedAt', 'serverUpdatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'ownerId', 'tanggalMuat', 'vendorId', 'nopol', 'namaSopir',
+        'jenisMuatan', 'lokasiMuat', 'lokasiBongkar', 'beratMuatKg', 'beratBongkarKg',
+        'hargaPusatPerKg', 'hargaJualVendorPerKg', 'uangJalan',
+        'sumberUangJalan', 'ujPusatMode', 'uangJalanHoldBroker', 'biayaKartuGto',
+        'toleransiSusutPersen', 'hargaClaimSusutPerKg', 'sjPhotoCount',
+        'docStatus', 'vendorPaymentStatus', 'pusatPaymentStatus', 'paidAt',
+        'createdAt', 'updatedAt', 'serverCreatedAt', 'serverUpdatedAt'
+      ])
+      && data.id == docId
+      && isValidId(data.id)
+      && data.ownerId == userId
+      && data.tanggalMuat is string && data.tanggalMuat.size() <= 32
+      && isValidId(data.vendorId)
+      && data.nopol is string && data.nopol.size() >= 1 && data.nopol.size() <= 40
+      && data.namaSopir is string && data.namaSopir.size() >= 1 && data.namaSopir.size() <= 120
+      && data.jenisMuatan is string && data.jenisMuatan.size() >= 1 && data.jenisMuatan.size() <= 120
+      && data.lokasiMuat is string && data.lokasiMuat.size() >= 1 && data.lokasiMuat.size() <= 150
+      && data.lokasiBongkar is string && data.lokasiBongkar.size() >= 1 && data.lokasiBongkar.size() <= 150
+      && isNonNegNumber(data.beratMuatKg)
+      && isNonNegNumber(data.beratBongkarKg)
+      && isNonNegNumber(data.hargaPusatPerKg)
+      && isNonNegNumber(data.hargaJualVendorPerKg)
+      && isNonNegNumber(data.uangJalan)
+      && (!('sumberUangJalan' in data) || data.sumberUangJalan in ['Broker', 'Pusat'])
+      && (!('ujPusatMode' in data) || data.ujPusatMode in ['Transfer ke Vendor', 'Di Hold Broker'])
+      && isOptionalNonNegNum(data, 'uangJalanHoldBroker')
+      && isOptionalNonNegNum(data, 'biayaKartuGto')
+      && isOptionalNonNegNum(data, 'toleransiSusutPersen')
+      && isOptionalNonNegNum(data, 'hargaClaimSusutPerKg')
+      && isOptionalNonNegNum(data, 'sjPhotoCount')
+      && data.docStatus in ['SJ & Tiket Timbang Belum Balik', 'SJ & Tiket Timbang Lengkap']
+      && data.vendorPaymentStatus in ['Belum Lunas', 'Lunas']
+      && data.pusatPaymentStatus in ['Belum Dibayar Pusat', 'Sudah Dibayar Pusat']
+      && isOptionalStr(data, 'paidAt', 32)
+      && data.createdAt is string && data.createdAt.size() <= 32
+      && data.updatedAt is string && data.updatedAt.size() <= 32
+      && data.serverCreatedAt is timestamp
+      && data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidRitasePhoto(data, docId, userId) {
+      return data.keys().hasAll([
+        'id', 'ownerId', 'ritaseId', 'dataUrl', 'fileName', 'createdAt', 'serverCreatedAt', 'serverUpdatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'ownerId', 'ritaseId', 'dataUrl', 'fileName', 'caption', 'createdAt', 'serverCreatedAt', 'serverUpdatedAt'
+      ])
+      && data.id == docId
+      && isValidId(data.id)
+      && data.ownerId == userId
+      && isValidId(data.ritaseId)
+      && data.dataUrl is string && data.dataUrl.size() >= 10 && data.dataUrl.size() <= 600000
+      && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180
+      && isOptionalStr(data, 'caption', 200)
+      && data.createdAt is string && data.createdAt.size() <= 32
+      && data.serverCreatedAt is timestamp
+      && data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidNotaAdjustment(data, docId, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'serverCreatedAt', 'serverUpdatedAt'])
+      && data.keys().hasOnly([
+        'id', 'ownerId', 'biayaKartuGto', 'tarifClaimPerKg', 'tarifClaimPerRitase', 'serverCreatedAt', 'serverUpdatedAt'
+      ])
+      && data.id == docId
+      && isValidId(data.id)
+      && data.ownerId == userId
+      && isOptionalStr(data, 'biayaKartuGto', 32)
+      && isOptionalStr(data, 'tarifClaimPerKg', 32)
+      && (!('tarifClaimPerRitase' in data) || (data.tarifClaimPerRitase is map && data.tarifClaimPerRitase.keys().size() <= 1000))
+      && data.serverCreatedAt is timestamp
+      && data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidAppSettings(data, docId, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'serverCreatedAt', 'serverUpdatedAt'])
+      && data.keys().hasOnly([
+        'id', 'ownerId', 'companyName', 'defaultClientName', 'preferredPrinter', 'serverCreatedAt', 'serverUpdatedAt'
+      ])
+      && data.id == docId
+      && isValidId(data.id)
+      && data.ownerId == userId
+      && isOptionalStr(data, 'companyName', 150)
+      && isOptionalStr(data, 'defaultClientName', 150)
+      && isOptionalStr(data, 'preferredPrinter', 200)
+      && data.serverCreatedAt is timestamp
+      && data.serverUpdatedAt is timestamp;
+    }
+
+    match /users/{userId}/vendors/{vendorId} {
+      allow get: if isValidId(vendorId) && isOwner(userId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(vendorId)
+        && isOwner(userId)
+        && isValidVendor(incoming(), vendorId, userId)
+        && incoming().serverCreatedAt == request.time
+        && incoming().serverUpdatedAt == request.time;
+      allow update: if isValidId(vendorId)
+        && isOwner(userId)
+        && isValidVendor(incoming(), vendorId, userId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().serverCreatedAt == existing().serverCreatedAt
+        && incoming().serverUpdatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'paymentInfo', 'contactPerson', 'notes', 'serverUpdatedAt'
+        ]);
+      allow delete: if isValidId(vendorId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/ritase/{ritaseId} {
+      allow get: if isValidId(ritaseId) && isOwner(userId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(ritaseId)
+        && isOwner(userId)
+        && isValidRitase(incoming(), ritaseId, userId)
+        && incoming().serverCreatedAt == request.time
+        && incoming().serverUpdatedAt == request.time;
+      allow update: if isValidId(ritaseId)
+        && isOwner(userId)
+        && isValidRitase(incoming(), ritaseId, userId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().serverCreatedAt == existing().serverCreatedAt
+        && incoming().serverUpdatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'beratMuatKg', 'beratBongkarKg', 'updatedAt', 'serverUpdatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'docStatus', 'updatedAt', 'serverUpdatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'vendorPaymentStatus', 'paidAt', 'updatedAt', 'serverUpdatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'pusatPaymentStatus', 'updatedAt', 'serverUpdatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'sjPhotoCount', 'docStatus', 'updatedAt', 'serverUpdatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'sjPhotoCount', 'updatedAt', 'serverUpdatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'tanggalMuat', 'vendorId', 'nopol', 'namaSopir', 'jenisMuatan',
+            'lokasiMuat', 'lokasiBongkar', 'beratMuatKg', 'beratBongkarKg',
+            'hargaPusatPerKg', 'hargaJualVendorPerKg', 'uangJalan',
+            'sumberUangJalan', 'ujPusatMode', 'uangJalanHoldBroker', 'biayaKartuGto',
+            'toleransiSusutPersen', 'hargaClaimSusutPerKg', 'sjPhotoCount',
+            'docStatus', 'vendorPaymentStatus', 'pusatPaymentStatus', 'paidAt',
+            'updatedAt', 'serverUpdatedAt'
+          ])
+        );
+      allow delete: if isValidId(ritaseId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/ritasePhotos/{photoId} {
+      allow get: if isValidId(photoId) && isOwner(userId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(photoId)
+        && isOwner(userId)
+        && isValidRitasePhoto(incoming(), photoId, userId)
+        && incoming().serverCreatedAt == request.time
+        && incoming().serverUpdatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(userId)/ritase/$(incoming().ritaseId));
+      allow update: if isValidId(photoId)
+        && isOwner(userId)
+        && isValidRitasePhoto(incoming(), photoId, userId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().ritaseId == existing().ritaseId
+        && incoming().serverCreatedAt == existing().serverCreatedAt
+        && incoming().serverUpdatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'caption', 'serverUpdatedAt'
+        ]);
+      allow delete: if isValidId(photoId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/notaAdjustments/{adjustmentId} {
+      allow get: if isValidId(adjustmentId) && isOwner(userId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(adjustmentId)
+        && isOwner(userId)
+        && isValidNotaAdjustment(incoming(), adjustmentId, userId)
+        && incoming().serverCreatedAt == request.time
+        && incoming().serverUpdatedAt == request.time;
+      allow update: if isValidId(adjustmentId)
+        && isOwner(userId)
+        && isValidNotaAdjustment(incoming(), adjustmentId, userId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().serverCreatedAt == existing().serverCreatedAt
+        && incoming().serverUpdatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'biayaKartuGto', 'tarifClaimPerKg', 'tarifClaimPerRitase', 'serverUpdatedAt'
+        ]);
+      allow delete: if isValidId(adjustmentId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /users/{userId}/settings/{settingId} {
+      allow get: if isValidId(settingId) && isOwner(userId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(settingId)
+        && isOwner(userId)
+        && isValidAppSettings(incoming(), settingId, userId)
+        && incoming().serverCreatedAt == request.time
+        && incoming().serverUpdatedAt == request.time;
+      allow update: if isValidId(settingId)
+        && isOwner(userId)
+        && isValidAppSettings(incoming(), settingId, userId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().serverCreatedAt == existing().serverCreatedAt
+        && incoming().serverUpdatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'companyName', 'defaultClientName', 'preferredPrinter', 'serverUpdatedAt'
+        ]);
+      allow delete: if isValidId(settingId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

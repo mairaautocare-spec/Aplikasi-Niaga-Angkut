@@ -233,7 +233,7 @@ export async function importDaftarRitaseFromExcel(
 
     if (!matched) {
       throw new Error(
-        `File "${file.name}" bukan format Daftar-Ritase-*.xlsx atau Nota-Pembayaran-*.xlsx dari NiagaAngkut.`
+        `File "${file.name}" bukan format Daftar-Ritase-*.xlsx atau Nota-Pembayaran-*.xlsx dari Smart Transportir.`
       );
     }
   }

@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { Capacitor } from '@capacitor/core';
+import {
+  getRedirectResult,
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -27,6 +35,7 @@ import {
 } from '../types/transport';
 import { generateId, getTodayIso } from '../utils/formatters';
 import { compressSuratJalanImage } from '../utils/imageCompress';
+import { isElectronDesktop } from '../utils/printHelper';
 
 const STORAGE_KEY = 'niagaangkut_broker_db_v2';
 const PHOTOS_STORAGE_KEY = 'smarttransportir_sj_photos_v1';
@@ -237,6 +246,21 @@ function buildRitaseFirestorePayload(r: Ritase, uid: string, isNew: boolean) {
   return base;
 }
 
+function describeFirestoreError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err || '');
+  const lower = msg.toLowerCase();
+  if (lower.includes('quota exceeded') || lower.includes('resource-exhausted')) {
+    return 'Kuota harian database cloud telah tercapai. Kuota akan pulih otomatis besok.';
+  }
+  if (lower.includes('permission') || lower.includes('insufficient')) {
+    return 'Izin akses database cloud ditolak. Pastikan Anda login dengan akun Google yang terverifikasi.';
+  }
+  if (lower.includes('offline') || lower.includes('unavailable') || lower.includes('network')) {
+    return 'Koneksi ke server cloud terputus atau perangkat sedang offline.';
+  }
+  return msg || 'Terjadi kendala saat menyinkronkan data ke Google Cloud.';
+}
+
 export function useTransportStore() {
   const [db, setDb] = useState<BrokerDatabase>(() => loadLocalDatabase());
   const [localPhotosMap, setLocalPhotosMap] = useState<Record<string, RitasePhoto[]>>(() =>
@@ -247,6 +271,8 @@ export function useTransportStore() {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('local');
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [syncRetryNonce, setSyncRetryNonce] = useState(0);
   const [cloudEmptyWithLocalData, setCloudEmptyWithLocalData] = useState(false);
 
   const cloudLoadedFlagsRef = useRef({ vendors: false, ritase: false });
@@ -255,6 +281,8 @@ export function useTransportStore() {
   const cloudAdjustmentsRef = useRef<Record<string, NotaAdjustment>>({});
   const preLoginLocalDbRef = useRef<BrokerDatabase>(loadLocalDatabase());
   const preLoginLocalPhotosRef = useRef<Record<string, RitasePhoto[]>>(loadLocalPhotos());
+  const appSettingsRef = useRef<AppSettings>(appSettings);
+  appSettingsRef.current = appSettings;
 
   // Simpan selalu ke localStorage saat mode offline / local, atau cache salinan offline
   useEffect(() => {
@@ -287,8 +315,19 @@ export function useTransportStore() {
     }
   }, [appSettings]);
 
-  // Auth listener & Firestore realtime subscriptions
+  // Auth listener & redirect fallback result
   useEffect(() => {
+    void getRedirectResult(auth).catch((err) => {
+      const code =
+        err && typeof err === 'object' && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      const msg = err instanceof Error ? err.message : String(err || '');
+      if (code && !code.includes('popup-closed')) {
+        setSyncError(`Gagal masuk Google (${code}): ${msg}`);
+      }
+    });
+
     const unsubAuth = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
       setAuthLoading(false);
@@ -296,6 +335,7 @@ export function useTransportStore() {
         cloudLoadedFlagsRef.current = { vendors: false, ritase: false };
         setCloudEmptyWithLocalData(false);
         setSyncStatus('local');
+        setSyncError(null);
         setDb(loadLocalDatabase());
         setAppSettings(loadLocalSettings());
       }
@@ -307,11 +347,13 @@ export function useTransportStore() {
     if (!user) return;
     const uid = user.uid;
     setSyncStatus('syncing');
+    setSyncError(null);
     cloudLoadedFlagsRef.current = { vendors: false, ritase: false };
 
     const checkInitialCloudEmpty = () => {
       if (!cloudLoadedFlagsRef.current.vendors || !cloudLoadedFlagsRef.current.ritase) return;
       setSyncStatus('synced');
+      setSyncError(null);
       const cloudEmpty =
         cloudVendorsRef.current.length === 0 && cloudRitaseRef.current.length === 0;
       const localHasData =
@@ -349,6 +391,7 @@ export function useTransportStore() {
       },
       (err) => {
         setSyncStatus('error');
+        setSyncError(describeFirestoreError(err));
         handleFirestoreError(err, OperationType.LIST, vendorsPath);
       }
     );
@@ -367,6 +410,7 @@ export function useTransportStore() {
       },
       (err) => {
         setSyncStatus('error');
+        setSyncError(describeFirestoreError(err));
         handleFirestoreError(err, OperationType.LIST, ritasePath);
       }
     );
@@ -391,6 +435,7 @@ export function useTransportStore() {
       },
       (err) => {
         setSyncStatus('error');
+        setSyncError(describeFirestoreError(err));
         handleFirestoreError(err, OperationType.LIST, adjPath);
       }
     );
@@ -416,6 +461,7 @@ export function useTransportStore() {
       },
       (err) => {
         setSyncStatus('error');
+        setSyncError(describeFirestoreError(err));
         handleFirestoreError(err, OperationType.GET, `${settingsPath}/${SETTINGS_DOC_ID}`);
       }
     );
@@ -426,15 +472,45 @@ export function useTransportStore() {
       unsubAdj();
       unsubSettings();
     };
-  }, [user]);
+  }, [user, syncRetryNonce]);
 
-  const signInWithGoogle = async () => {
-    await signInWithPopup(auth, googleProvider);
+  const signInWithGoogle = async (): Promise<'popup' | 'redirect'> => {
+    setSyncError(null);
+    try {
+      await signInWithPopup(auth, googleProvider);
+      return 'popup';
+    } catch (err) {
+      const code =
+        err && typeof err === 'object' && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      const isTopLevelWindow = typeof window !== 'undefined' && window.self === window.top;
+      if (
+        code === 'auth/popup-blocked' &&
+        isTopLevelWindow &&
+        !isElectronDesktop() &&
+        !Capacitor.isNativePlatform()
+      ) {
+        await signInWithRedirect(auth, googleProvider);
+        return 'redirect';
+      }
+      throw err;
+    }
   };
 
   const signOutGoogle = async () => {
+    setSyncError(null);
     await signOut(auth);
   };
+
+  const retrySync = useCallback(() => {
+    setSyncError(null);
+    setSyncRetryNonce((n) => n + 1);
+  }, []);
+
+  const clearSyncError = useCallback(() => {
+    setSyncError(null);
+  }, []);
 
   const uploadLocalToCloud = async () => {
     if (!user) return;
@@ -442,6 +518,7 @@ export function useTransportStore() {
     const sourceDb = preLoginLocalDbRef.current;
     const sourcePhotos = preLoginLocalPhotosRef.current;
     setSyncStatus('syncing');
+    setSyncError(null);
 
     const vendorIdSet = new Set<string>();
     const vendorsToUpload = (sourceDb.vendors || []).map((v) => {
@@ -954,34 +1031,37 @@ export function useTransportStore() {
 
   const updateAppSettings = useCallback(
     (patch: Partial<AppSettings>) => {
-      setAppSettings((prev) => {
-        const merged = { ...prev, ...patch };
-        if (user) {
-          const uid = user.uid;
-          const path = `users/${uid}/settings/${SETTINGS_DOC_ID}`;
-          const ref = doc(firestoreDb, `users/${uid}/settings`, SETTINGS_DOC_ID);
-          const cleanFields = {
-            companyName: clampStr(merged.companyName, 150, ''),
-            defaultClientName: clampStr(merged.defaultClientName, 150, ''),
-            preferredPrinter: clampStr(merged.preferredPrinter, 200, ''),
-          };
-          void getDoc(ref)
-            .then((snap) => {
-              if (snap.exists()) {
-                return updateDoc(ref, { ...cleanFields, serverUpdatedAt: serverTimestamp() });
-              }
-              return setDoc(ref, {
-                id: SETTINGS_DOC_ID,
-                ownerId: uid,
-                ...cleanFields,
-                serverCreatedAt: serverTimestamp(),
-                serverUpdatedAt: serverTimestamp(),
-              });
-            })
-            .catch((err) => handleFirestoreError(err, OperationType.WRITE, path));
-        }
-        return merged;
-      });
+      const merged = { ...appSettingsRef.current, ...patch };
+      appSettingsRef.current = merged;
+      setAppSettings(merged);
+      if (user) {
+        const uid = user.uid;
+        const path = `users/${uid}/settings/${SETTINGS_DOC_ID}`;
+        const ref = doc(firestoreDb, `users/${uid}/settings`, SETTINGS_DOC_ID);
+        const cleanFields = {
+          companyName: clampStr(merged.companyName, 150, ''),
+          defaultClientName: clampStr(merged.defaultClientName, 150, ''),
+          preferredPrinter: clampStr(merged.preferredPrinter, 200, ''),
+        };
+        void getDoc(ref)
+          .then((snap) => {
+            if (snap.exists()) {
+              return updateDoc(ref, { ...cleanFields, serverUpdatedAt: serverTimestamp() });
+            }
+            return setDoc(ref, {
+              id: SETTINGS_DOC_ID,
+              ownerId: uid,
+              ...cleanFields,
+              serverCreatedAt: serverTimestamp(),
+              serverUpdatedAt: serverTimestamp(),
+            });
+          })
+          .catch((err) => {
+            setSyncStatus('error');
+            setSyncError(describeFirestoreError(err));
+            handleFirestoreError(err, OperationType.WRITE, path);
+          });
+      }
     },
     [user]
   );
@@ -1241,9 +1321,12 @@ export function useTransportStore() {
     user,
     authLoading,
     syncStatus,
+    syncError,
     cloudEmptyWithLocalData,
     signInWithGoogle,
     signOutGoogle,
+    retrySync,
+    clearSyncError,
     uploadLocalToCloud,
     updateAppSettings,
     loadPhotosForRitase,

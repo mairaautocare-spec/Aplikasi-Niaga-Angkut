@@ -1,8 +1,27 @@
 const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
 const fs = require('fs');
+const http = require('http');
 const path = require('path');
 
 let mainWindow = null;
+let localStaticServer = null;
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+};
 
 // Pastikan hanya satu jendela aplikasi berjalan agar penyimpanan data lokal tetap aman
 const gotTheLock = app.requestSingleInstanceLock();
@@ -17,18 +36,77 @@ if (!gotTheLock) {
   });
 }
 
-function resolveStartTarget() {
+function resolveStaticRootDir() {
+  const bundledDir = path.join(__dirname, 'web-dist');
+  if (fs.existsSync(path.join(bundledDir, 'index.html'))) {
+    return bundledDir;
+  }
+  return path.join(__dirname, '..', 'dist');
+}
+
+function startLocalStaticServer(rootDir) {
+  return new Promise((resolve, reject) => {
+    const resolvedRoot = path.resolve(rootDir);
+    const server = http.createServer((req, res) => {
+      try {
+        const reqUrl = new URL(req.url || '/', 'http://localhost');
+        let relPath = decodeURIComponent(reqUrl.pathname || '/');
+        if (relPath === '/' || relPath === '') {
+          relPath = '/index.html';
+        }
+        const safeRel = relPath.replace(/^\/+/, '');
+        let filePath = path.resolve(resolvedRoot, safeRel);
+        if (!filePath.startsWith(resolvedRoot) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+          filePath = path.join(resolvedRoot, 'index.html');
+        }
+        const ext = path.extname(filePath).toLowerCase();
+        const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+        res.writeHead(200, {
+          'Content-Type': contentType,
+          'Cache-Control': ext === '.html' ? 'no-store' : 'public, max-age=3600',
+        });
+        fs.createReadStream(filePath).pipe(res);
+      } catch {
+        res.writeHead(500);
+        res.end('Internal Server Error');
+      }
+    });
+
+    server.on('error', (err) => {
+      if (err && err.code === 'EADDRINUSE') {
+        server.listen(0, '127.0.0.1');
+      } else {
+        reject(err);
+      }
+    });
+
+    server.once('listening', () => {
+      const addr = server.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 14567;
+      localStaticServer = server;
+      resolve(`http://localhost:${port}/`);
+    });
+
+    server.listen(14567, '127.0.0.1');
+  });
+}
+
+async function resolveStartTarget() {
   if (process.env.ELECTRON_DEV_URL) {
     return { type: 'url', value: process.env.ELECTRON_DEV_URL };
   }
 
-  const bundledPath = path.join(__dirname, 'web-dist', 'index.html');
-  if (fs.existsSync(bundledPath)) {
-    return { type: 'file', value: bundledPath };
+  const rootDir = resolveStaticRootDir();
+  if (fs.existsSync(path.join(rootDir, 'index.html'))) {
+    try {
+      const localUrl = await startLocalStaticServer(rootDir);
+      return { type: 'url', value: localUrl };
+    } catch {
+      return { type: 'file', value: path.join(rootDir, 'index.html') };
+    }
   }
 
-  const fallbackDistPath = path.join(__dirname, '..', 'dist', 'index.html');
-  return { type: 'file', value: fallbackDistPath };
+  return { type: 'file', value: path.join(rootDir, 'index.html') };
 }
 
 function isAuthPopupUrl(rawUrl) {
@@ -37,7 +115,10 @@ function isAuthPopupUrl(rawUrl) {
     const u = new URL(rawUrl);
     const host = u.hostname.toLowerCase();
     return (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
       host === 'accounts.google.com' ||
+      host.endsWith('.google.com') ||
       host.endsWith('.firebaseapp.com') ||
       host.endsWith('.web.app') ||
       host.endsWith('.googleapis.com') ||
@@ -215,7 +296,7 @@ ipcMain.handle('niaga:save-file', async (event, payload) => {
   return { canceled: false, filePath };
 });
 
-function createWindow() {
+async function createWindow() {
   const iconPath = path.join(__dirname, 'build', 'icon.png');
   const hasIcon = fs.existsSync(iconPath);
   const preloadPath = path.join(__dirname, 'preload.cjs');
@@ -255,7 +336,6 @@ function createWindow() {
           height: 680,
           center: true,
           autoHideMenuBar: true,
-          parent: mainWindow || undefined,
           webPreferences: {
             contextIsolation: true,
             nodeIntegration: false,
@@ -270,11 +350,11 @@ function createWindow() {
     return { action: 'deny' };
   });
 
-  const target = resolveStartTarget();
+  const target = await resolveStartTarget();
   if (target.type === 'url') {
-    mainWindow.loadURL(target.value);
+    await mainWindow.loadURL(target.value);
   } else {
-    mainWindow.loadFile(target.value);
+    await mainWindow.loadFile(target.value);
   }
 
   mainWindow.on('closed', () => {
@@ -282,15 +362,26 @@ function createWindow() {
   });
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   createApplicationMenu();
-  createWindow();
+  await createWindow();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
+      void createWindow();
     }
   });
+});
+
+app.on('will-quit', () => {
+  if (localStaticServer) {
+    try {
+      localStaticServer.close();
+    } catch {
+      // ignore close errors
+    }
+    localStaticServer = null;
+  }
 });
 
 app.on('window-all-closed', () => {

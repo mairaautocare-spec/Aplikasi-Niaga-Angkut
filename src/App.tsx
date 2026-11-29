@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import {
+  AlertTriangle,
   Archive,
   Building2,
   Check,
@@ -12,6 +13,7 @@ import {
   Copy,
   Download,
   Eraser,
+  ExternalLink,
   FileCode2,
   FileSpreadsheet,
   LayoutDashboard,
@@ -21,6 +23,7 @@ import {
   MoreVertical,
   PlusCircle,
   Printer,
+  RefreshCw,
   RotateCcw,
   Share2,
   Upload,
@@ -52,9 +55,12 @@ export default function App() {
     user,
     authLoading,
     syncStatus,
+    syncError,
     cloudEmptyWithLocalData,
     signInWithGoogle,
     signOutGoogle,
+    retrySync,
+    clearSyncError,
     uploadLocalToCloud,
     updateAppSettings,
     loadPhotosForRitase,
@@ -104,6 +110,13 @@ export default function App() {
 
   // Cloud & Photo Modal State
   const [authBusy, setAuthBusy] = useState(false);
+  const [authIssue, setAuthIssue] = useState<{
+    code: string;
+    message: string;
+    domain?: string;
+    isPopupBlockedInIframe?: boolean;
+    isCapacitorNative?: boolean;
+  } | null>(null);
   const [uploadingLocalCloud, setUploadingLocalCloud] = useState(false);
   const [syncBannerDismissed, setSyncBannerDismissed] = useState(false);
   const [photoModalRitaseId, setPhotoModalRitaseId] = useState<string | null>(null);
@@ -163,16 +176,79 @@ export default function App() {
   const handleGoogleSignIn = async () => {
     if (authBusy) return;
     setAuthBusy(true);
+    setAuthIssue(null);
+    clearSyncError();
     try {
-      await signInWithGoogle();
+      const mode = await signInWithGoogle();
       setSyncBannerDismissed(false);
-      showToast('Berhasil masuk Google. Data & foto Surat Jalan tersinkron otomatis antara HP & PC.');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      if (msg.toLowerCase().includes('popup-closed')) {
-        showToast('Login Google dibatalkan.');
+      if (mode === 'redirect') {
+        showToast('Mengalihkan ke halaman login Google...');
       } else {
-        showToast('Gagal masuk dengan akun Google. Periksa koneksi internet Anda.');
+        showToast('Berhasil masuk Google. Data & foto Surat Jalan tersinkron otomatis antara HP & PC.');
+      }
+    } catch (err) {
+      const code =
+        err && typeof err === 'object' && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      const rawMsg = err instanceof Error ? err.message : String(err || '');
+      const lower = `${code} ${rawMsg}`.toLowerCase();
+
+      if (
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request' ||
+        lower.includes('popup-closed')
+      ) {
+        showToast('Login Google dibatalkan sebelum selesai. Silakan coba lagi.');
+      } else if (code === 'auth/unauthorized-domain' || lower.includes('unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname || window.location.origin : '';
+        setAuthIssue({
+          code: code || 'auth/unauthorized-domain',
+          domain: host,
+          message: `Domain "${host}" belum terdaftar di Authorized Domains Firebase Authentication. Tambahkan domain tersebut di Firebase Console → Authentication → Settings → Authorized domains.`,
+        });
+        showToast(`Domain "${host}" belum diizinkan di Firebase Authentication.`);
+      } else if (code === 'auth/popup-blocked' || lower.includes('popup-blocked')) {
+        const inIframe = typeof window !== 'undefined' && window.self !== window.top;
+        setAuthIssue({
+          code: code || 'auth/popup-blocked',
+          isPopupBlockedInIframe: inIframe,
+          message: inIframe
+            ? 'Pop-up login Google diblokir di mode pratinjau/browser. Izinkan pop-up untuk situs ini atau buka aplikasi di tab browser penuh.'
+            : 'Pop-up login Google diblokir oleh browser Anda. Mohon izinkan pop-up untuk situs ini lalu klik Sync Google lagi.',
+        });
+        showToast('Pop-up login Google diblokir browser. Lihat panduan di bagian atas.');
+      } else if (
+        Capacitor.isNativePlatform() ||
+        code === 'auth/operation-not-supported-in-this-environment' ||
+        lower.includes('operation-not-supported')
+      ) {
+        const isNative = Capacitor.isNativePlatform();
+        setAuthIssue({
+          code: code || 'auth/operation-not-supported-in-this-environment',
+          isCapacitorNative: isNative,
+          message: isNative
+            ? 'Login Google di dalam APK Android dibatasi oleh kebijakan keamanan Google WebView. Untuk sinkronisasi Cloud dari HP Android, buka alamat web aplikasi ini lewat Chrome Android (lalu pilih Install Aplikasi).'
+            : 'Lingkungan browser saat ini tidak mendukung pop-up login Google. Pastikan membuka aplikasi lewat Chrome/Edge atau alamat https://.',
+        });
+        showToast(
+          isNative
+            ? 'APK Android membatasi login Google WebView. Gunakan browser Chrome Android untuk Cloud Sync.'
+            : 'Lingkungan ini tidak mendukung pop-up login Google.'
+        );
+      } else if (code === 'auth/network-request-failed' || lower.includes('network-request-failed')) {
+        setAuthIssue({
+          code: code || 'auth/network-request-failed',
+          message:
+            'Koneksi internet atau akses ke server login Google (accounts.google.com) gagal. Periksa jaringan Anda atau matikan pemblokir iklan/VPN lalu coba lagi.',
+        });
+        showToast('Koneksi ke server login Google terganggu.');
+      } else {
+        setAuthIssue({
+          code: code || 'auth/error',
+          message: `Gagal masuk Google (${code || 'error'}): ${rawMsg || 'Terjadi kesalahan saat otentikasi.'}`,
+        });
+        showToast(`Gagal masuk Google (${code || 'error'}). Lihat detail di bagian atas.`);
       }
     } finally {
       setAuthBusy(false);
@@ -181,6 +257,7 @@ export default function App() {
 
   const handleGoogleSignOut = async () => {
     try {
+      setAuthIssue(null);
       await signOutGoogle();
       showToast('Keluar dari akun Google. Aplikasi kembali ke mode lokal.');
     } catch {
@@ -195,8 +272,13 @@ export default function App() {
       await uploadLocalToCloud();
       setSyncBannerDismissed(true);
       showToast('Seluruh data lokal & foto SJ berhasil diunggah ke Cloud!');
-    } catch {
-      showToast('Gagal mengunggah data lokal ke Cloud.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      showToast(
+        msg.toLowerCase().includes('permission')
+          ? 'Gagal mengunggah ke Cloud: izin database ditolak.'
+          : 'Gagal mengunggah data lokal ke Cloud. Periksa koneksi Anda.'
+      );
     } finally {
       setUploadingLocalCloud(false);
     }
@@ -977,7 +1059,7 @@ export default function App() {
             {user ? (
               <span
                 title={user.email || 'Cloud Sync Aktif'}
-                className={`hidden sm:inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium ${
                   syncStatus === 'error'
                     ? 'border-rose-700 bg-rose-950/70 text-rose-300'
                     : syncStatus === 'syncing'
@@ -986,12 +1068,19 @@ export default function App() {
                 }`}
               >
                 <Cloud className="h-3.5 w-3.5 shrink-0" />
-                <span>
+                <span className="hidden sm:inline">
                   {syncStatus === 'syncing'
                     ? 'Menyinkronkan...'
                     : syncStatus === 'error'
                     ? 'Sync Terkendala'
                     : 'Cloud Realtime'}
+                </span>
+                <span className="sm:hidden">
+                  {syncStatus === 'syncing'
+                    ? 'Sync...'
+                    : syncStatus === 'error'
+                    ? 'Error'
+                    : 'Cloud'}
                 </span>
               </span>
             ) : (
@@ -1000,10 +1089,17 @@ export default function App() {
                   type="button"
                   disabled={authBusy}
                   onClick={handleGoogleSignIn}
-                  className="hidden sm:inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
                 >
-                  <Cloud className="h-3.5 w-3.5 text-blue-400" />
-                  <span>{authBusy ? 'Menghubungkan...' : 'Sync Google'}</span>
+                  {authBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-400" />
+                  ) : (
+                    <Cloud className="h-3.5 w-3.5 text-blue-400" />
+                  )}
+                  <span className="sm:hidden">{authBusy ? '...' : 'Sync'}</span>
+                  <span className="hidden sm:inline">
+                    {authBusy ? 'Menghubungkan...' : 'Sync Google'}
+                  </span>
                 </button>
               )
             )}
@@ -1058,6 +1154,89 @@ export default function App() {
         {/* Main Content */}
         <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-6xl space-y-5">
+            {(authIssue || syncError) && (
+              <div className="no-print flex flex-col gap-3 rounded-xl border border-rose-700/80 bg-rose-950/50 p-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="flex items-start gap-2.5 text-xs leading-relaxed text-rose-100">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                  <div className="space-y-1">
+                    <div className="font-semibold text-white">
+                      {authIssue ? 'Sinkronisasi / Login Google Gagal' : 'Sinkronisasi Cloud Terkendala'}
+                    </div>
+                    <p className="text-rose-200">{authIssue?.message || syncError}</p>
+                    {authIssue?.code && (
+                      <div className="font-mono text-[11px] text-rose-300/80">
+                        Kode: {authIssue.code}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {authIssue?.domain && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void copyTextWithFallback(authIssue.domain || '').then((ok) => {
+                          showToast(
+                            ok
+                              ? `Domain "${authIssue.domain}" berhasil disalin!`
+                              : `Salin manual domain: ${authIssue.domain}`
+                          );
+                        });
+                      }}
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-rose-600/80 bg-rose-900/60 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-800/70"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      Salin Domain
+                    </button>
+                  )}
+                  {authIssue?.isPopupBlockedInIframe && typeof window !== 'undefined' && (
+                    <a
+                      href={window.location.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1 text-xs font-semibold text-white hover:bg-blue-500"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      Buka di Tab Baru
+                    </a>
+                  )}
+                  {user && syncError ? (
+                    <button
+                      type="button"
+                      onClick={retrySync}
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1 text-xs font-semibold text-white hover:bg-blue-500"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      Coba Sinkron Ulang
+                    </button>
+                  ) : (
+                    !user && (
+                      <button
+                        type="button"
+                        disabled={authBusy}
+                        onClick={handleGoogleSignIn}
+                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        Coba Login Lagi
+                      </button>
+                    )
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthIssue(null);
+                      clearSyncError();
+                    }}
+                    aria-label="Tutup peringatan sinkronisasi"
+                    className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-rose-700/70 text-rose-200 hover:bg-rose-900/50"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
             {cloudEmptyWithLocalData && !syncBannerDismissed && (
               <div className="no-print flex flex-col gap-3 rounded-xl border border-blue-700/70 bg-blue-950/40 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="text-xs leading-relaxed text-blue-100">

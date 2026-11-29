@@ -179,13 +179,9 @@ export default function App() {
     setAuthIssue(null);
     clearSyncError();
     try {
-      const mode = await signInWithGoogle();
+      await signInWithGoogle();
       setSyncBannerDismissed(false);
-      if (mode === 'redirect') {
-        showToast('Mengalihkan ke halaman login Google...');
-      } else {
-        showToast('Berhasil masuk Google. Data & foto Surat Jalan tersinkron otomatis antara HP & PC.');
-      }
+      showToast('Berhasil masuk Google. Data & foto Surat Jalan tersinkron otomatis antara HP & PC.');
     } catch (err) {
       const code =
         err && typeof err === 'object' && 'code' in err
@@ -205,17 +201,17 @@ export default function App() {
         setAuthIssue({
           code: code || 'auth/unauthorized-domain',
           domain: host,
-          message: `Domain "${host}" belum terdaftar di Authorized Domains Firebase Authentication. Tambahkan domain tersebut di Firebase Console → Authentication → Settings → Authorized domains.`,
+          message: `Domain "${host}" belum diizinkan untuk login Google. Salin domain ini lalu tambahkan di Firebase Console → Authentication → Settings → Authorized domains.`,
         });
-        showToast(`Domain "${host}" belum diizinkan di Firebase Authentication.`);
+        showToast(`Domain "${host}" belum terdaftar di Firebase Authorized domains.`);
       } else if (code === 'auth/popup-blocked' || lower.includes('popup-blocked')) {
         const inIframe = typeof window !== 'undefined' && window.self !== window.top;
         setAuthIssue({
           code: code || 'auth/popup-blocked',
           isPopupBlockedInIframe: inIframe,
           message: inIframe
-            ? 'Pop-up login Google diblokir di mode pratinjau/browser. Izinkan pop-up untuk situs ini atau buka aplikasi di tab browser penuh.'
-            : 'Pop-up login Google diblokir oleh browser Anda. Mohon izinkan pop-up untuk situs ini lalu klik Sync Google lagi.',
+            ? 'Pop-up login Google diblokir di mode pratinjau. Buka aplikasi di tab browser baru atau izinkan pop-up.'
+            : 'Pop-up login Google diblokir oleh Chrome/browser Anda. Ketuk ikon pengaturan di sebelah kiri alamat web → Izin → Pop-up dan pengalihan → Izinkan, lalu klik Sync Google lagi.',
         });
         showToast('Pop-up login Google diblokir browser. Lihat panduan di bagian atas.');
       } else if (
@@ -1172,22 +1168,33 @@ export default function App() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   {authIssue?.domain && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void copyTextWithFallback(authIssue.domain || '').then((ok) => {
-                          showToast(
-                            ok
-                              ? `Domain "${authIssue.domain}" berhasil disalin!`
-                              : `Salin manual domain: ${authIssue.domain}`
-                          );
-                        });
-                      }}
-                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-rose-600/80 bg-rose-900/60 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-800/70"
-                    >
-                      <Copy className="h-3.5 w-3.5" />
-                      Salin Domain
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void copyTextWithFallback(authIssue.domain || '').then((ok) => {
+                            showToast(
+                              ok
+                                ? `Domain "${authIssue.domain}" berhasil disalin!`
+                                : `Salin manual domain: ${authIssue.domain}`
+                            );
+                          });
+                        }}
+                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-rose-600/80 bg-rose-900/60 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-800/70"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                        Salin Domain
+                      </button>
+                      <a
+                        href="https://console.firebase.google.com/project/onyx-window-kg33w/authentication/settings"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-blue-500/70 bg-blue-950/70 px-3 py-1 text-xs font-semibold text-blue-200 hover:bg-blue-900/70"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Pengaturan Firebase
+                      </a>
+                    </>
                   )}
                   {authIssue?.isPopupBlockedInIframe && typeof window !== 'undefined' && (
                     <a

@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
 import {
-  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
-  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -35,7 +32,6 @@ import {
 } from '../types/transport';
 import { generateId, getTodayIso } from '../utils/formatters';
 import { compressSuratJalanImage } from '../utils/imageCompress';
-import { isElectronDesktop } from '../utils/printHelper';
 
 const STORAGE_KEY = 'niagaangkut_broker_db_v2';
 const PHOTOS_STORAGE_KEY = 'smarttransportir_sj_photos_v1';
@@ -315,19 +311,8 @@ export function useTransportStore() {
     }
   }, [appSettings]);
 
-  // Auth listener & redirect fallback result
+  // Auth listener
   useEffect(() => {
-    void getRedirectResult(auth).catch((err) => {
-      const code =
-        err && typeof err === 'object' && 'code' in err
-          ? String((err as { code?: unknown }).code || '')
-          : '';
-      const msg = err instanceof Error ? err.message : String(err || '');
-      if (code && !code.includes('popup-closed')) {
-        setSyncError(`Gagal masuk Google (${code}): ${msg}`);
-      }
-    });
-
     const unsubAuth = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
       setAuthLoading(false);
@@ -474,28 +459,9 @@ export function useTransportStore() {
     };
   }, [user, syncRetryNonce]);
 
-  const signInWithGoogle = async (): Promise<'popup' | 'redirect'> => {
+  const signInWithGoogle = async () => {
     setSyncError(null);
-    try {
-      await signInWithPopup(auth, googleProvider);
-      return 'popup';
-    } catch (err) {
-      const code =
-        err && typeof err === 'object' && 'code' in err
-          ? String((err as { code?: unknown }).code || '')
-          : '';
-      const isTopLevelWindow = typeof window !== 'undefined' && window.self === window.top;
-      if (
-        code === 'auth/popup-blocked' &&
-        isTopLevelWindow &&
-        !isElectronDesktop() &&
-        !Capacitor.isNativePlatform()
-      ) {
-        await signInWithRedirect(auth, googleProvider);
-        return 'redirect';
-      }
-      throw err;
-    }
+    await signInWithPopup(auth, googleProvider);
   };
 
   const signOutGoogle = async () => {

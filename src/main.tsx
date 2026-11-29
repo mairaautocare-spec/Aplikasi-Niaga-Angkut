@@ -10,6 +10,18 @@ const isFileProtocol =
   typeof window !== 'undefined' && window.location.protocol === 'file:';
 
 if (!isElectronRuntime && !isFileProtocol) {
+  const hadController =
+    typeof navigator !== 'undefined' &&
+    'serviceWorker' in navigator &&
+    Boolean(navigator.serviceWorker.controller);
+  let reloaded = false;
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && hadController) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    });
+  }
   registerSW({immediate: true});
 }
 

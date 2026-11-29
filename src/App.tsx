@@ -3,27 +3,20 @@ import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import {
-  AlertTriangle,
   Archive,
   Building2,
+  Calendar,
   Check,
   ClipboardList,
-  Cloud,
-  CloudOff,
   Copy,
   Download,
   Eraser,
-  ExternalLink,
   FileCode2,
   FileSpreadsheet,
   LayoutDashboard,
-  Loader2,
-  LogIn,
-  LogOut,
   MoreVertical,
   PlusCircle,
   Printer,
-  RefreshCw,
   RotateCcw,
   Share2,
   Upload,
@@ -43,25 +36,17 @@ import {
   MainMenuId,
   Ritase,
   RitasePhoto,
+  SjPhotoCategory,
 } from './types/transport';
 import { importDaftarRitaseFromExcel } from './utils/excelImport';
-import { getTodayIso, isRitaseSelesaiPenuh } from './utils/formatters';
+import { formatTanggalPendek, getTodayIso, isRitaseSelesaiPenuh } from './utils/formatters';
 import { isElectronDesktop, saveTextFileDesktop } from './utils/printHelper';
 
 export default function App() {
   const {
     db,
+    localPhotosMap,
     appSettings,
-    user,
-    authLoading,
-    syncStatus,
-    syncError,
-    cloudEmptyWithLocalData,
-    signInWithGoogle,
-    signOutGoogle,
-    retrySync,
-    clearSyncError,
-    uploadLocalToCloud,
     updateAppSettings,
     loadPhotosForRitase,
     addRitasePhotos,
@@ -80,6 +65,7 @@ export default function App() {
     markMultipleRitaseLunas,
     markMultiplePusatPaid,
     updateNotaAdjustment,
+    mergeDatabase,
     restoreDatabase,
     clearAllData,
     resetSampleData,
@@ -95,7 +81,14 @@ export default function App() {
   const [ritaseSjFilter, setRitaseSjFilter] = useState<'all' | 'belum' | 'lengkap'>('all');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+
+  // Selective Backup JSON State
   const [backupModalOpen, setBackupModalOpen] = useState(false);
+  const [backupScope, setBackupScope] = useState<'all' | 'single-date' | 'date-range'>('all');
+  const [backupSingleDate, setBackupSingleDate] = useState<string>(() => getTodayIso());
+  const [backupStartDate, setBackupStartDate] = useState<string>(() => getTodayIso());
+  const [backupEndDate, setBackupEndDate] = useState<string>(() => getTodayIso());
+  const [backupIncludePhotos, setBackupIncludePhotos] = useState<boolean>(true);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupFeedback, setBackupFeedback] = useState<{
     type: 'success' | 'error' | 'info';
@@ -103,22 +96,14 @@ export default function App() {
   } | null>(null);
   const [showRawBackupText, setShowRawBackupText] = useState(false);
   const [copiedBackup, setCopiedBackup] = useState(false);
+
+  // Anti-Double Restore State
   const [restoreModalOpen, setRestoreModalOpen] = useState(false);
+  const [restoreMode, setRestoreMode] = useState<'merge' | 'replace'>('merge');
   const [restoreText, setRestoreText] = useState('');
-  const [replaceOnExcelImport, setReplaceOnExcelImport] = useState(true);
   const [importingExcel, setImportingExcel] = useState(false);
 
-  // Cloud & Photo Modal State
-  const [authBusy, setAuthBusy] = useState(false);
-  const [authIssue, setAuthIssue] = useState<{
-    code: string;
-    message: string;
-    domain?: string;
-    isPopupBlockedInIframe?: boolean;
-    isCapacitorNative?: boolean;
-  } | null>(null);
-  const [uploadingLocalCloud, setUploadingLocalCloud] = useState(false);
-  const [syncBannerDismissed, setSyncBannerDismissed] = useState(false);
+  // Foto Surat Jalan Modal State
   const [photoModalRitaseId, setPhotoModalRitaseId] = useState<string | null>(null);
   const [photoModalList, setPhotoModalList] = useState<RitasePhoto[]>([]);
   const [photoModalLoading, setPhotoModalLoading] = useState(false);
@@ -163,121 +148,19 @@ export default function App() {
     }
   };
 
-  const handleUploadSjPhotos = async (ritaseId: string, files: File[], caption?: string) => {
-    const added = await addRitasePhotos(ritaseId, files, caption);
+  const handleUploadSjPhotos = async (
+    ritaseId: string,
+    files: File[],
+    category: SjPhotoCategory,
+    caption?: string
+  ) => {
+    const added = await addRitasePhotos(ritaseId, files, category, caption);
     setPhotoModalList((prev) => [...added, ...prev]);
   };
 
   const handleDeleteSjPhoto = async (ritaseId: string, photoId: string) => {
     await deleteRitasePhoto(ritaseId, photoId);
     setPhotoModalList((prev) => prev.filter((p) => p.id !== photoId));
-  };
-
-  const handleGoogleSignIn = async () => {
-    if (authBusy) return;
-    setAuthBusy(true);
-    setAuthIssue(null);
-    clearSyncError();
-    try {
-      await signInWithGoogle();
-      setSyncBannerDismissed(false);
-      showToast('Berhasil masuk Google. Data & foto Surat Jalan tersinkron otomatis antara HP & PC.');
-    } catch (err) {
-      const code =
-        err && typeof err === 'object' && 'code' in err
-          ? String((err as { code?: unknown }).code || '')
-          : '';
-      const rawMsg = err instanceof Error ? err.message : String(err || '');
-      const lower = `${code} ${rawMsg}`.toLowerCase();
-
-      if (
-        code === 'auth/popup-closed-by-user' ||
-        code === 'auth/cancelled-popup-request' ||
-        lower.includes('popup-closed')
-      ) {
-        showToast('Login Google dibatalkan sebelum selesai. Silakan coba lagi.');
-      } else if (code === 'auth/unauthorized-domain' || lower.includes('unauthorized-domain')) {
-        const host = typeof window !== 'undefined' ? window.location.hostname || window.location.origin : '';
-        setAuthIssue({
-          code: code || 'auth/unauthorized-domain',
-          domain: host,
-          message: `Domain "${host}" belum diizinkan untuk login Google. Salin domain ini lalu tambahkan di Firebase Console → Authentication → Settings → Authorized domains.`,
-        });
-        showToast(`Domain "${host}" belum terdaftar di Firebase Authorized domains.`);
-      } else if (code === 'auth/popup-blocked' || lower.includes('popup-blocked')) {
-        const inIframe = typeof window !== 'undefined' && window.self !== window.top;
-        setAuthIssue({
-          code: code || 'auth/popup-blocked',
-          isPopupBlockedInIframe: inIframe,
-          message: inIframe
-            ? 'Pop-up login Google diblokir di mode pratinjau. Buka aplikasi di tab browser baru atau izinkan pop-up.'
-            : 'Pop-up login Google diblokir oleh Chrome/browser Anda. Ketuk ikon pengaturan di sebelah kiri alamat web → Izin → Pop-up dan pengalihan → Izinkan, lalu klik Sync Google lagi.',
-        });
-        showToast('Pop-up login Google diblokir browser. Lihat panduan di bagian atas.');
-      } else if (
-        Capacitor.isNativePlatform() ||
-        code === 'auth/operation-not-supported-in-this-environment' ||
-        lower.includes('operation-not-supported')
-      ) {
-        const isNative = Capacitor.isNativePlatform();
-        setAuthIssue({
-          code: code || 'auth/operation-not-supported-in-this-environment',
-          isCapacitorNative: isNative,
-          message: isNative
-            ? 'Login Google di dalam APK Android dibatasi oleh kebijakan keamanan Google WebView. Untuk sinkronisasi Cloud dari HP Android, buka alamat web aplikasi ini lewat Chrome Android (lalu pilih Install Aplikasi).'
-            : 'Lingkungan browser saat ini tidak mendukung pop-up login Google. Pastikan membuka aplikasi lewat Chrome/Edge atau alamat https://.',
-        });
-        showToast(
-          isNative
-            ? 'APK Android membatasi login Google WebView. Gunakan browser Chrome Android untuk Cloud Sync.'
-            : 'Lingkungan ini tidak mendukung pop-up login Google.'
-        );
-      } else if (code === 'auth/network-request-failed' || lower.includes('network-request-failed')) {
-        setAuthIssue({
-          code: code || 'auth/network-request-failed',
-          message:
-            'Koneksi internet atau akses ke server login Google (accounts.google.com) gagal. Periksa jaringan Anda atau matikan pemblokir iklan/VPN lalu coba lagi.',
-        });
-        showToast('Koneksi ke server login Google terganggu.');
-      } else {
-        setAuthIssue({
-          code: code || 'auth/error',
-          message: `Gagal masuk Google (${code || 'error'}): ${rawMsg || 'Terjadi kesalahan saat otentikasi.'}`,
-        });
-        showToast(`Gagal masuk Google (${code || 'error'}). Lihat detail di bagian atas.`);
-      }
-    } finally {
-      setAuthBusy(false);
-    }
-  };
-
-  const handleGoogleSignOut = async () => {
-    try {
-      setAuthIssue(null);
-      await signOutGoogle();
-      showToast('Keluar dari akun Google. Aplikasi kembali ke mode lokal.');
-    } catch {
-      showToast('Gagal keluar dari akun Google.');
-    }
-  };
-
-  const handleUploadLocalToCloud = async () => {
-    if (uploadingLocalCloud) return;
-    setUploadingLocalCloud(true);
-    try {
-      await uploadLocalToCloud();
-      setSyncBannerDismissed(true);
-      showToast('Seluruh data lokal & foto SJ berhasil diunggah ke Cloud!');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '';
-      showToast(
-        msg.toLowerCase().includes('permission')
-          ? 'Gagal mengunggah ke Cloud: izin database ditolak.'
-          : 'Gagal mengunggah data lokal ke Cloud. Periksa koneksi Anda.'
-      );
-    } finally {
-      setUploadingLocalCloud(false);
-    }
   };
 
   const handleToggleMenuDrawer = () => {
@@ -302,13 +185,90 @@ export default function App() {
     setSidebarOpenMobile(false);
   };
 
-  const buildBackupJsonString = () => {
-    const payload = {
-      app: 'Smart Transportir',
-      version: 2,
-      exportedAt: new Date().toISOString(),
-      data: db,
+  const backupFilteredPreview = useMemo(() => {
+    let fromDate = '';
+    let toDate = '';
+    let filteredRitase = db.ritase;
+
+    if (backupScope === 'single-date') {
+      const target = backupSingleDate || getTodayIso();
+      fromDate = target;
+      toDate = target;
+      filteredRitase = db.ritase.filter((r) => r.tanggalMuat === target);
+    } else if (backupScope === 'date-range') {
+      const a = backupStartDate || getTodayIso();
+      const b = backupEndDate || getTodayIso();
+      fromDate = a <= b ? a : b;
+      toDate = a <= b ? b : a;
+      filteredRitase = db.ritase.filter(
+        (r) => r.tanggalMuat >= fromDate && r.tanggalMuat <= toDate
+      );
+    }
+
+    const filteredVendors =
+      backupScope === 'all'
+        ? db.vendors
+        : (() => {
+            const vendorIds = new Set(filteredRitase.map((r) => r.vendorId));
+            return db.vendors.filter((v) => vendorIds.has(v.id));
+          })();
+
+    const filteredAdjustments: BrokerDatabase['notaAdjustments'] =
+      backupScope === 'all'
+        ? db.notaAdjustments || {}
+        : (() => {
+            const vendorIds = new Set(filteredVendors.map((v) => v.id));
+            const out: NonNullable<BrokerDatabase['notaAdjustments']> = {};
+            for (const [k, v] of Object.entries(db.notaAdjustments || {})) {
+              if (vendorIds.has(k)) {
+                out[k] = v;
+              }
+            }
+            return out;
+          })();
+
+    const ritaseIdSet = new Set(filteredRitase.map((r) => r.id));
+    const filteredPhotos: Record<string, RitasePhoto[]> = {};
+    let photoCount = 0;
+
+    for (const [rId, list] of Object.entries(localPhotosMap)) {
+      if ((backupScope === 'all' || ritaseIdSet.has(rId)) && Array.isArray(list) && list.length > 0) {
+        filteredPhotos[rId] = list;
+        photoCount += list.length;
+      }
+    }
+
+    return {
+      fromDate,
+      toDate,
+      ritase: filteredRitase,
+      vendors: filteredVendors,
+      notaAdjustments: filteredAdjustments,
+      photos: filteredPhotos,
+      photoCount,
     };
+  }, [db, localPhotosMap, backupScope, backupSingleDate, backupStartDate, backupEndDate]);
+
+  const isBackupEmptyForScope =
+    backupScope !== 'all' && backupFilteredPreview.ritase.length === 0;
+
+  const buildBackupJsonString = () => {
+    const payload: Record<string, unknown> = {
+      app: 'Smart Transportir',
+      version: 3,
+      scope: backupScope,
+      ...(backupFilteredPreview.fromDate ? { dateFrom: backupFilteredPreview.fromDate } : {}),
+      ...(backupFilteredPreview.toDate ? { dateTo: backupFilteredPreview.toDate } : {}),
+      exportedAt: new Date().toISOString(),
+      data: {
+        vendors: backupFilteredPreview.vendors,
+        ritase: backupFilteredPreview.ritase,
+        notaAdjustments: backupFilteredPreview.notaAdjustments,
+      },
+    };
+    if (backupIncludePhotos && Object.keys(backupFilteredPreview.photos).length > 0) {
+      payload.photos = backupFilteredPreview.photos;
+    }
     return JSON.stringify(payload, null, 2);
   };
 
@@ -316,7 +276,13 @@ export default function App() {
     const now = new Date();
     const hh = String(now.getHours()).padStart(2, '0');
     const mm = String(now.getMinutes()).padStart(2, '0');
-    return `backup-smart-transportir-${getTodayIso()}-${hh}${mm}.json`;
+    if (backupScope === 'single-date') {
+      return `backup-smart-transportir-tgl-${backupFilteredPreview.fromDate || getTodayIso()}.json`;
+    }
+    if (backupScope === 'date-range') {
+      return `backup-smart-transportir-${backupFilteredPreview.fromDate || getTodayIso()}_sd_${backupFilteredPreview.toDate || getTodayIso()}.json`;
+    }
+    return `backup-smart-transportir-semua-${getTodayIso()}-${hh}${mm}.json`;
   };
 
   const openBackupModal = () => {
@@ -429,6 +395,12 @@ export default function App() {
     providedJson?: string,
     providedFileName?: string
   ) => {
+    if (!providedJson && isBackupEmptyForScope) {
+      const msg = 'Tidak ada data ritase pada tanggal tersebut untuk dibackup.';
+      setBackupFeedback({ type: 'error', text: msg });
+      showToast(msg);
+      return;
+    }
     const jsonString = providedJson ?? buildBackupJsonString();
     const fileName = providedFileName ?? makeBackupFileName();
     setBackupBusy(true);
@@ -520,6 +492,12 @@ export default function App() {
   };
 
   const handleDownloadBackupFile = async () => {
+    if (isBackupEmptyForScope) {
+      const msg = 'Tidak ada data ritase pada tanggal tersebut untuk dibackup.';
+      setBackupFeedback({ type: 'error', text: msg });
+      showToast(msg);
+      return;
+    }
     const jsonString = buildBackupJsonString();
     const fileName = makeBackupFileName();
     setBackupBusy(true);
@@ -621,6 +599,12 @@ export default function App() {
   };
 
   const handleCopyBackupJson = async () => {
+    if (isBackupEmptyForScope) {
+      const msg = 'Tidak ada data ritase pada tanggal tersebut untuk disalin.';
+      setBackupFeedback({ type: 'error', text: msg });
+      showToast(msg);
+      return;
+    }
     const jsonString = buildBackupJsonString();
     const ok = await copyTextWithFallback(jsonString);
     if (ok) {
@@ -643,6 +627,10 @@ export default function App() {
       const parsed = JSON.parse(rawText.trim());
       const candidate: Partial<BrokerDatabase> =
         parsed && parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed;
+      const parsedPhotos =
+        parsed && parsed.photos && typeof parsed.photos === 'object'
+          ? (parsed.photos as Record<string, RitasePhoto[]>)
+          : undefined;
 
       if (!Array.isArray(candidate.vendors) || !Array.isArray(candidate.ritase)) {
         showToast(
@@ -651,14 +639,24 @@ export default function App() {
         return false;
       }
 
-      restoreDatabase({
+      const incomingDb: BrokerDatabase = {
         vendors: candidate.vendors,
         ritase: candidate.ritase,
         notaAdjustments: candidate.notaAdjustments || {},
-      });
-      showToast(
-        `Restore berhasil: ${candidate.vendors.length} vendor dan ${candidate.ritase.length} ritase dipulihkan.`
-      );
+      };
+
+      if (restoreMode === 'merge') {
+        const summary = mergeDatabase(incomingDb, parsedPhotos);
+        const photoNote = summary.addedPhotos > 0 ? `, +${summary.addedPhotos} foto SJ` : '';
+        showToast(
+          `Restore Anti-Double: +${summary.addedRitase} ritase baru, ${summary.updatedRitase} diperbarui (tanpa duplikat)${photoNote}.`
+        );
+      } else {
+        restoreDatabase(incomingDb, parsedPhotos);
+        showToast(
+          `Restore (Timpa Semua): ${candidate.vendors.length} vendor dan ${candidate.ritase.length} ritase dipulihkan.`
+        );
+      }
       return true;
     } catch {
       showToast('Gagal membaca JSON. Pastikan isi file atau teks backup lengkap & tidak terpotong.');
@@ -669,17 +667,26 @@ export default function App() {
   const processExcelImport = async (files: File[]) => {
     setImportingExcel(true);
     try {
-      const result = await importDaftarRitaseFromExcel(files, db, replaceOnExcelImport);
-      restoreDatabase(result.database);
-      const parts: string[] = [];
-      if (result.importedRitaseCount > 0) {
-        parts.push(`${result.importedRitaseCount} ritase`);
+      if (restoreMode === 'merge') {
+        const emptyDb: BrokerDatabase = { vendors: [], ritase: [], notaAdjustments: {} };
+        const result = await importDaftarRitaseFromExcel(files, emptyDb, true);
+        const summary = mergeDatabase(result.database);
+        showToast(
+          `Import Excel Anti-Double: +${summary.addedRitase} ritase baru, ${summary.updatedRitase} diperbarui, +${summary.addedVendors} vendor baru.`
+        );
+      } else {
+        const result = await importDaftarRitaseFromExcel(files, db, true);
+        restoreDatabase(result.database);
+        const parts: string[] = [];
+        if (result.importedRitaseCount > 0) {
+          parts.push(`${result.importedRitaseCount} ritase`);
+        }
+        parts.push(`${result.totalVendorCount} vendor`);
+        if (result.updatedVendorInfoCount > 0) {
+          parts.push(`${result.updatedVendorInfoCount} rekening vendor diperbarui`);
+        }
+        showToast(`Import Excel (Timpa Semua): ${parts.join(', ')}.`);
       }
-      parts.push(`${result.totalVendorCount} vendor`);
-      if (result.updatedVendorInfoCount > 0) {
-        parts.push(`${result.updatedVendorInfoCount} rekening vendor diperbarui`);
-      }
-      showToast(`Import Excel berhasil: ${parts.join(', ')}.`);
       setRestoreModalOpen(false);
       setRestoreText('');
     } catch (err) {
@@ -903,63 +910,8 @@ export default function App() {
         </nav>
       </div>
 
-      {/* Cloud Sync + Arsip & Pengelolaan Data di bawah Sidebar */}
+      {/* Arsip & Pengelolaan Data Lokal di bawah Sidebar */}
       <div className="border-t border-slate-800 p-4 space-y-2">
-        {/* Status Akun Cloud Sync (HP Android ↔ PC) */}
-        <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-3 space-y-2">
-          {user ? (
-            <>
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-emerald-300">
-                  <Cloud className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">{user.displayName || user.email || 'Cloud Aktif'}</span>
-                </div>
-                <span className="font-mono text-[10px] text-slate-400 shrink-0">
-                  {syncStatus === 'syncing'
-                    ? 'Sync...'
-                    : syncStatus === 'error'
-                    ? 'Error'
-                    : 'Realtime'}
-                </span>
-              </div>
-              {user.email && (
-                <div className="truncate text-[10px] text-slate-500">{user.email}</div>
-              )}
-              <button
-                type="button"
-                onClick={handleGoogleSignOut}
-                className="flex w-full min-h-[32px] items-center justify-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:bg-slate-800"
-              >
-                <LogOut className="h-3 w-3" />
-                Keluar Akun Google
-              </button>
-            </>
-          ) : (
-            <>
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
-                <CloudOff className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                <span>Sinkronisasi HP &amp; PC</span>
-              </div>
-              <p className="text-[11px] leading-snug text-slate-400">
-                Masuk 1 akun Google agar data &amp; foto Surat Jalan sinkron otomatis.
-              </p>
-              <button
-                type="button"
-                disabled={authBusy || authLoading}
-                onClick={handleGoogleSignIn}
-                className="flex w-full min-h-[36px] items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
-              >
-                {authBusy ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <LogIn className="h-3.5 w-3.5" />
-                )}
-                <span>{authBusy ? 'Menghubungkan...' : 'Masuk Google (Cloud)'}</span>
-              </button>
-            </>
-          )}
-        </div>
-
         <PWAInstallButton
           variant="sidebar"
           onInstalled={() =>
@@ -1007,6 +959,10 @@ export default function App() {
             <span>Kosongkan Data</span>
           </button>
         )}
+
+        <div className="pt-1 text-center font-mono text-[10px] text-slate-500">
+          Smart Transportir v2.6 · Offline Lokal
+        </div>
       </div>
     </div>
   );
@@ -1052,53 +1008,6 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {user ? (
-              <span
-                title={user.email || 'Cloud Sync Aktif'}
-                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium ${
-                  syncStatus === 'error'
-                    ? 'border-rose-700 bg-rose-950/70 text-rose-300'
-                    : syncStatus === 'syncing'
-                    ? 'border-blue-700 bg-blue-950/70 text-blue-300'
-                    : 'border-emerald-700/80 bg-emerald-950/60 text-emerald-300'
-                }`}
-              >
-                <Cloud className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden sm:inline">
-                  {syncStatus === 'syncing'
-                    ? 'Menyinkronkan...'
-                    : syncStatus === 'error'
-                    ? 'Sync Terkendala'
-                    : 'Cloud Realtime'}
-                </span>
-                <span className="sm:hidden">
-                  {syncStatus === 'syncing'
-                    ? 'Sync...'
-                    : syncStatus === 'error'
-                    ? 'Error'
-                    : 'Cloud'}
-                </span>
-              </span>
-            ) : (
-              !authLoading && (
-                <button
-                  type="button"
-                  disabled={authBusy}
-                  onClick={handleGoogleSignIn}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-50 whitespace-nowrap"
-                >
-                  {authBusy ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-400" />
-                  ) : (
-                    <Cloud className="h-3.5 w-3.5 text-blue-400" />
-                  )}
-                  <span className="sm:hidden">{authBusy ? '...' : 'Sync'}</span>
-                  <span className="hidden sm:inline">
-                    {authBusy ? 'Menghubungkan...' : 'Sync Google'}
-                  </span>
-                </button>
-              )
-            )}
 
             <PWAInstallButton
               variant="header"
@@ -1150,133 +1059,6 @@ export default function App() {
         {/* Main Content */}
         <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-6xl space-y-5">
-            {(authIssue || syncError) && (
-              <div className="no-print flex flex-col gap-3 rounded-xl border border-rose-700/80 bg-rose-950/50 p-4 sm:flex-row sm:items-start sm:justify-between">
-                <div className="flex items-start gap-2.5 text-xs leading-relaxed text-rose-100">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-                  <div className="space-y-1">
-                    <div className="font-semibold text-white">
-                      {authIssue ? 'Sinkronisasi / Login Google Gagal' : 'Sinkronisasi Cloud Terkendala'}
-                    </div>
-                    <p className="text-rose-200">{authIssue?.message || syncError}</p>
-                    {authIssue?.code && (
-                      <div className="font-mono text-[11px] text-rose-300/80">
-                        Kode: {authIssue.code}
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  {authIssue?.domain && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void copyTextWithFallback(authIssue.domain || '').then((ok) => {
-                            showToast(
-                              ok
-                                ? `Domain "${authIssue.domain}" berhasil disalin!`
-                                : `Salin manual domain: ${authIssue.domain}`
-                            );
-                          });
-                        }}
-                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-rose-600/80 bg-rose-900/60 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-800/70"
-                      >
-                        <Copy className="h-3.5 w-3.5" />
-                        Salin Domain
-                      </button>
-                      <a
-                        href="https://console.firebase.google.com/project/onyx-window-kg33w/authentication/settings"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-blue-500/70 bg-blue-950/70 px-3 py-1 text-xs font-semibold text-blue-200 hover:bg-blue-900/70"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        Pengaturan Firebase
-                      </a>
-                    </>
-                  )}
-                  {authIssue?.isPopupBlockedInIframe && typeof window !== 'undefined' && (
-                    <a
-                      href={window.location.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1 text-xs font-semibold text-white hover:bg-blue-500"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      Buka di Tab Baru
-                    </a>
-                  )}
-                  {user && syncError ? (
-                    <button
-                      type="button"
-                      onClick={retrySync}
-                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1 text-xs font-semibold text-white hover:bg-blue-500"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                      Coba Sinkron Ulang
-                    </button>
-                  ) : (
-                    !user && (
-                      <button
-                        type="button"
-                        disabled={authBusy}
-                        onClick={handleGoogleSignIn}
-                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
-                      >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                        Coba Login Lagi
-                      </button>
-                    )
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAuthIssue(null);
-                      clearSyncError();
-                    }}
-                    aria-label="Tutup peringatan sinkronisasi"
-                    className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-rose-700/70 text-rose-200 hover:bg-rose-900/50"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {cloudEmptyWithLocalData && !syncBannerDismissed && (
-              <div className="no-print flex flex-col gap-3 rounded-xl border border-blue-700/70 bg-blue-950/40 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="text-xs leading-relaxed text-blue-100">
-                  <strong className="font-semibold text-white">
-                    Data lokal ditemukan ({db.vendors.length} vendor, {db.ritase.length} ritase).
-                  </strong>{' '}
-                  Akun Google Cloud Anda masih kosong. Unggah data lokal ke Cloud agar bisa diakses realtime dari HP Android dan Laptop.
-                </div>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    disabled={uploadingLocalCloud}
-                    onClick={handleUploadLocalToCloud}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
-                  >
-                    {uploadingLocalCloud ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Cloud className="h-3.5 w-3.5" />
-                    )}
-                    {uploadingLocalCloud ? 'Mengunggah...' : 'Upload ke Cloud Sekarang'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSyncBannerDismissed(true)}
-                    className="inline-flex min-h-[36px] items-center rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800"
-                  >
-                    Nanti Saja
-                  </button>
-                </div>
-              </div>
-            )}
-
             {activeMenu === 'dashboard' && (
               <DashboardTab
                 vendors={db.vendors}
@@ -1311,6 +1093,7 @@ export default function App() {
                 editingRitase={editingRitase}
                 onAddRitase={addRitase}
                 onUpdateRitase={updateRitase}
+                onAddRitasePhotos={addRitasePhotos}
                 onOpenSjPhotos={openSjPhotosModal}
                 onCancelEdit={() => setEditingRitase(null)}
                 onGoToDaftar={() => navigateTo('daftar-ritase')}
@@ -1397,21 +1180,21 @@ export default function App() {
         </main>
       </div>
 
-      {/* Modal Backup Data (Download/Bagikan File + Salin Kode JSON) */}
+      {/* Modal Backup Data (Semua / Per Tanggal / Rentang Tanggal + Foto SJ) */}
       {backupModalOpen && (
         <div
           className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[1px]"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-base font-semibold text-slate-100">
-                  Backup Data Smart Transportir
+                  Backup Data JSON (Lokal)
                 </h3>
                 <p className="mt-1 text-xs text-slate-400">
-                  Saat ini tersimpan {db.vendors.length} vendor &amp; {db.ritase.length} ritase.
+                  Pilih backup semua data, per tanggal tertentu, atau rentang tanggal. Saat di-restore ke HP/PC lain, data otomatis digabungkan tanpa double.
                 </p>
               </div>
               <button
@@ -1422,6 +1205,148 @@ export default function App() {
               >
                 <X className="h-4 w-4" />
               </button>
+            </div>
+
+            {/* Pilihan Cakupan Backup */}
+            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 space-y-3">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+                <Calendar className="h-3.5 w-3.5 text-blue-400" />
+                <span>Pilih Data yang Ingin Dibackup</span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBackupScope('all');
+                    setBackupFeedback(null);
+                  }}
+                  className={`min-h-[36px] rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                    backupScope === 'all'
+                      ? 'border-blue-500 bg-blue-600/20 text-blue-200'
+                      : 'border-slate-800 bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                  }`}
+                >
+                  Semua Data
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBackupScope('single-date');
+                    setBackupFeedback(null);
+                  }}
+                  className={`min-h-[36px] rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                    backupScope === 'single-date'
+                      ? 'border-blue-500 bg-blue-600/20 text-blue-200'
+                      : 'border-slate-800 bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                  }`}
+                >
+                  Per Tanggal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBackupScope('date-range');
+                    setBackupFeedback(null);
+                  }}
+                  className={`min-h-[36px] rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                    backupScope === 'date-range'
+                      ? 'border-blue-500 bg-blue-600/20 text-blue-200'
+                      : 'border-slate-800 bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                  }`}
+                >
+                  Dari – Sampai
+                </button>
+              </div>
+
+              {backupScope === 'single-date' && (
+                <div>
+                  <label htmlFor="backup-single-date" className="block text-[11px] font-medium text-slate-400">
+                    Pilih Tanggal Muat
+                  </label>
+                  <input
+                    id="backup-single-date"
+                    type="date"
+                    value={backupSingleDate}
+                    onChange={(e) => {
+                      setBackupSingleDate(e.target.value);
+                      setBackupFeedback(null);
+                    }}
+                    className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 font-mono text-xs text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  />
+                </div>
+              )}
+
+              {backupScope === 'date-range' && (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label htmlFor="backup-start-date" className="block text-[11px] font-medium text-slate-400">
+                      Dari Tanggal
+                    </label>
+                    <input
+                      id="backup-start-date"
+                      type="date"
+                      value={backupStartDate}
+                      onChange={(e) => {
+                        setBackupStartDate(e.target.value);
+                        setBackupFeedback(null);
+                      }}
+                      className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="backup-end-date" className="block text-[11px] font-medium text-slate-400">
+                      Sampai Tanggal
+                    </label>
+                    <input
+                      id="backup-end-date"
+                      type="date"
+                      value={backupEndDate}
+                      onChange={(e) => {
+                        setBackupEndDate(e.target.value);
+                        setBackupFeedback(null);
+                      }}
+                      className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <label className="flex items-center gap-2 pt-0.5 text-xs text-slate-300 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={backupIncludePhotos}
+                  onChange={(e) => setBackupIncludePhotos(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 text-blue-500 focus:ring-blue-500"
+                />
+                <span>
+                  Sertakan Foto Surat Jalan ({backupFilteredPreview.photoCount} foto)
+                </span>
+              </label>
+
+              <div
+                className={`rounded-lg border px-3 py-2 text-xs font-mono tabular-nums ${
+                  isBackupEmptyForScope
+                    ? 'border-amber-800/80 bg-amber-950/40 text-amber-300'
+                    : 'border-slate-800 bg-slate-900 text-slate-200'
+                }`}
+              >
+                {isBackupEmptyForScope ? (
+                  <span>
+                    Tidak ada ritase pada{' '}
+                    {backupScope === 'single-date'
+                      ? `tanggal ${formatTanggalPendek(backupFilteredPreview.fromDate)}`
+                      : `${formatTanggalPendek(backupFilteredPreview.fromDate)} s/d ${formatTanggalPendek(backupFilteredPreview.toDate)}`}
+                    .
+                  </span>
+                ) : (
+                  <span>
+                    Siap backup: {backupFilteredPreview.ritase.length} ritase ·{' '}
+                    {backupFilteredPreview.vendors.length} vendor ·{' '}
+                    {backupIncludePhotos ? backupFilteredPreview.photoCount : 0} foto SJ
+                  </span>
+                )}
+              </div>
             </div>
 
             {backupFeedback && (
@@ -1441,9 +1366,9 @@ export default function App() {
             <div className="space-y-2.5">
               <button
                 type="button"
-                disabled={backupBusy}
+                disabled={backupBusy || isBackupEmptyForScope}
                 onClick={handleDownloadBackupFile}
-                className="flex w-full min-h-[42px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+                className="flex w-full min-h-[42px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-45"
               >
                 <Download className="h-4 w-4 shrink-0" />
                 <span>
@@ -1455,9 +1380,9 @@ export default function App() {
 
               <button
                 type="button"
-                disabled={backupBusy}
+                disabled={backupBusy || isBackupEmptyForScope}
                 onClick={() => handleShareBackupFile()}
-                className="flex w-full min-h-[40px] items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+                className="flex w-full min-h-[40px] items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-45"
               >
                 <Share2 className="h-4 w-4 shrink-0" />
                 <span>Bagikan File (.json) ke WA / Drive / File</span>
@@ -1465,9 +1390,9 @@ export default function App() {
 
               <button
                 type="button"
-                disabled={backupBusy}
+                disabled={backupBusy || isBackupEmptyForScope}
                 onClick={handleCopyBackupJson}
-                className="flex w-full min-h-[40px] items-center justify-center gap-2 rounded-lg border border-emerald-700 bg-emerald-950/70 px-4 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-900/60 disabled:opacity-50"
+                className="flex w-full min-h-[40px] items-center justify-center gap-2 rounded-lg border border-emerald-700 bg-emerald-950/70 px-4 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-900/60 disabled:opacity-45"
               >
                 {copiedBackup ? (
                   <Check className="h-4 w-4 shrink-0 text-emerald-400" />
@@ -1483,8 +1408,9 @@ export default function App() {
 
               <button
                 type="button"
+                disabled={isBackupEmptyForScope}
                 onClick={() => setShowRawBackupText((prev) => !prev)}
-                className="flex w-full min-h-[36px] items-center justify-center gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-4 py-1.5 text-[11px] font-medium text-slate-300 hover:bg-slate-800"
+                className="flex w-full min-h-[36px] items-center justify-center gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-4 py-1.5 text-[11px] font-medium text-slate-300 hover:bg-slate-800 disabled:opacity-45"
               >
                 <FileCode2 className="h-3.5 w-3.5 shrink-0" />
                 <span>
@@ -1495,7 +1421,7 @@ export default function App() {
               </button>
             </div>
 
-            {showRawBackupText && (
+            {showRawBackupText && !isBackupEmptyForScope && (
               <div className="space-y-2 border-t border-slate-800 pt-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold text-slate-300">
@@ -1525,27 +1451,27 @@ export default function App() {
             )}
 
             <p className="text-[11px] leading-relaxed text-slate-400">
-              Di HP Android, file tersimpan ke folder <strong className="text-slate-200">Documents/SmartTransportir/</strong> atau dapat langsung dikirim ke WhatsApp / Google Drive / File Manager lewat tombol Bagikan.
+              Di HP Android, file tersimpan ke folder <strong className="text-slate-200">Documents/SmartTransportir/</strong> atau bisa dikirim lewat tombol Bagikan (WA / Drive / Bluetooth) lalu di-Restore dengan mode Anti-Double di PC.
             </p>
           </div>
         </div>
       )}
 
-      {/* Modal Restore / Import Data (.xlsx dari HP, File .json, atau Tempel Kode JSON) */}
+      {/* Modal Restore / Import Data (Anti-Double Merge atau Timpa Semua) */}
       {restoreModalOpen && (
         <div
           className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-[1px]"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-base font-semibold text-slate-100">
                   Restore / Pindah Data
                 </h3>
                 <p className="mt-1 text-xs text-slate-400">
-                  Import dari Excel hasil export HP (<code className="text-slate-300">.xlsx</code>), file backup <code className="text-slate-300">.json</code>, atau tempel kode backup.
+                  Pulihkan file backup <code className="text-slate-300">.json</code> (semua / per tanggal), kode JSON, atau file Excel <code className="text-slate-300">.xlsx</code>.
                 </p>
               </div>
               <button
@@ -1558,50 +1484,75 @@ export default function App() {
               </button>
             </div>
 
-            {/* Pindah Data via Excel (.xlsx) */}
-            <div className="rounded-lg border border-emerald-800/60 bg-emerald-950/30 p-3.5 space-y-2.5">
-              <div className="text-xs font-semibold text-emerald-300">
-                Pindah Data dari Aplikasi HP Lama via Excel (.xlsx)
+            {/* Pilihan Mode Restore (Anti-Double vs Timpa Semua) */}
+            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 space-y-2">
+              <div className="text-xs font-semibold text-slate-200">
+                Mode Restore Data
               </div>
-              <p className="text-[11px] leading-relaxed text-slate-300">
-                Di aplikasi HP lama: buka <strong className="text-white">Daftar Ritase</strong> →{' '}
-                <strong className="text-white">Download Excel (.xlsx)</strong> (bisa juga sertakan{' '}
-                <strong className="text-white">Nota-Pembayaran-*.xlsx</strong> per vendor agar nomor rekening ikut terbaca otomatis).
-              </p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => setRestoreMode('merge')}
+                  className={`rounded-lg border p-2.5 text-left transition-colors ${
+                    restoreMode === 'merge'
+                      ? 'border-emerald-500 bg-emerald-950/60 text-emerald-100'
+                      : 'border-slate-800 bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                  }`}
+                >
+                  <div className="text-xs font-bold">Gabungkan &amp; Anti-Double</div>
+                  <div className="mt-0.5 text-[10px] leading-snug opacity-85">
+                    Direkomendasikan. Tambah data baru &amp; perbarui yang sama tanpa menggandakan data lama.
+                  </div>
+                </button>
 
-              <label className="flex items-start gap-2 text-[11px] text-slate-300 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={replaceOnExcelImport}
-                  onChange={(e) => setReplaceOnExcelImport(e.target.checked)}
-                  className="mt-0.5 h-3.5 w-3.5 rounded border-slate-600 bg-slate-950 text-emerald-500 focus:ring-emerald-500"
-                />
-                <span>
-                  Hapus data contoh / lama sebelum import (centang jika memindahkan ke PC baru)
-                </span>
-              </label>
-
-              <button
-                type="button"
-                disabled={importingExcel}
-                onClick={() => excelInputRef.current?.click()}
-                className="flex w-full min-h-[42px] items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
-              >
-                <FileSpreadsheet className="h-4 w-4 shrink-0" />
-                <span>
-                  {importingExcel ? 'Membaca File Excel...' : 'Import Excel (.xlsx) — Ritase & Vendor'}
-                </span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setRestoreMode('replace')}
+                  className={`rounded-lg border p-2.5 text-left transition-colors ${
+                    restoreMode === 'replace'
+                      ? 'border-amber-500 bg-amber-950/60 text-amber-100'
+                      : 'border-slate-800 bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                  }`}
+                >
+                  <div className="text-xs font-bold">Timpa Semua Data</div>
+                  <div className="mt-0.5 text-[10px] leading-snug opacity-85">
+                    Hapus seluruh data di perangkat ini lalu ganti penuh dengan isi file backup.
+                  </div>
+                </button>
+              </div>
             </div>
 
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="flex w-full min-h-[40px] items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 text-xs font-semibold text-slate-100 hover:bg-slate-800"
+              className="flex w-full min-h-[42px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500"
             >
               <Upload className="h-4 w-4 shrink-0" />
               <span>Pilih File Backup (.json)</span>
             </button>
+
+            {/* Pindah Data via Excel (.xlsx) */}
+            <div className="rounded-lg border border-emerald-800/60 bg-emerald-950/30 p-3.5 space-y-2.5">
+              <div className="text-xs font-semibold text-emerald-300">
+                Import dari Excel (.xlsx) — Ritase &amp; Nota Vendor
+              </div>
+              <p className="text-[11px] leading-relaxed text-slate-300">
+                Mendukung file <strong className="text-white">Daftar-Ritase-*.xlsx</strong> dan{' '}
+                <strong className="text-white">Nota-Pembayaran-*.xlsx</strong> (mengikuti Mode Restore di atas).
+              </p>
+
+              <button
+                type="button"
+                disabled={importingExcel}
+                onClick={() => excelInputRef.current?.click()}
+                className="flex w-full min-h-[40px] items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-50"
+              >
+                <FileSpreadsheet className="h-4 w-4 shrink-0" />
+                <span>
+                  {importingExcel ? 'Membaca File Excel...' : 'Pilih File Excel (.xlsx)'}
+                </span>
+              </button>
+            </div>
 
             <div className="border-t border-slate-800 pt-3 space-y-2">
               <label htmlFor="restore-json-paste" className="block text-xs font-semibold text-slate-300">
@@ -1612,7 +1563,7 @@ export default function App() {
                 rows={3}
                 value={restoreText}
                 onChange={(e) => setRestoreText(e.target.value)}
-                placeholder='{"app":"Smart Transportir","version":2,...}'
+                placeholder='{"app":"Smart Transportir","version":3,...}'
                 className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 font-mono text-[11px] text-slate-100 placeholder:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               />
               <button
@@ -1624,7 +1575,7 @@ export default function App() {
                     setRestoreText('');
                   }
                 }}
-                className="w-full min-h-[40px] rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-45 disabled:cursor-not-allowed"
+                className="w-full min-h-[40px] rounded-lg border border-blue-600 bg-blue-950/70 px-4 py-2 text-xs font-semibold text-blue-200 hover:bg-blue-900/70 disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 Pulihkan dari Kode yang Ditempel
               </button>

@@ -1,33 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut,
-  type User,
-} from 'firebase/auth';
-import {
-  collection,
-  deleteDoc,
-  deleteField,
-  doc,
-  getDoc,
-  getDocs,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-  writeBatch,
-} from 'firebase/firestore';
+import { useCallback, useEffect, useState } from 'react';
 import { SEED_BROKER_DATA } from '../data/seedData';
-import { auth, db as firestoreDb, googleProvider, handleFirestoreError, OperationType } from '../firebase';
 import {
   AppSettings,
   BrokerDatabase,
   NotaAdjustment,
   Ritase,
   RitasePhoto,
+  SjPhotoCategory,
   Vendor,
 } from '../types/transport';
 import { generateId, getTodayIso } from '../utils/formatters';
@@ -36,9 +15,14 @@ import { compressSuratJalanImage } from '../utils/imageCompress';
 const STORAGE_KEY = 'niagaangkut_broker_db_v2';
 const PHOTOS_STORAGE_KEY = 'smarttransportir_sj_photos_v1';
 const SETTINGS_STORAGE_KEY = 'smarttransportir_settings_v1';
-const SETTINGS_DOC_ID = 'app';
 
-export type CloudSyncStatus = 'local' | 'syncing' | 'synced' | 'error';
+export interface MergeRestoreSummary {
+  addedVendors: number;
+  updatedVendors: number;
+  addedRitase: number;
+  updatedRitase: number;
+  addedPhotos: number;
+}
 
 function sanitizeId(raw: unknown, prefix: string): string {
   const str = String(raw || '').trim();
@@ -56,6 +40,40 @@ function nonNeg(val: unknown): number {
   const num = Number(val);
   if (!Number.isFinite(num) || num < 0) return 0;
   return num;
+}
+
+function normalizeTextKey(val: unknown): string {
+  return String(val ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
+function normalizeNopolKey(val: unknown): string {
+  return String(val ?? '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+}
+
+function buildPhotoSignature(photo: RitasePhoto): string {
+  const url = String(photo.dataUrl || '');
+  return `${photo.category || ''}:${url.length}:${url.slice(0, 64)}:${url.slice(-32)}`;
+}
+
+function normalizePhotoCategory(raw: unknown): SjPhotoCategory | undefined {
+  if (raw === 'muat' || raw === 'bongkar') return raw;
+  return undefined;
+}
+
+function countPhotosByCategory(list: RitasePhoto[] | undefined) {
+  const items = list || [];
+  let muat = 0;
+  let bongkar = 0;
+  for (const p of items) {
+    if (p.category === 'muat') muat += 1;
+    else if (p.category === 'bongkar') bongkar += 1;
+  }
+  return { total: items.length, muat, bongkar };
 }
 
 // Migrasi aman jika user masih punya data lama di v1
@@ -115,6 +133,8 @@ function migrateLegacyRitase(raw: Record<string, unknown>): Ritase {
     toleransiSusutPersen,
     hargaClaimSusutPerKg: nonNeg(raw.hargaClaimSusutPerKg),
     sjPhotoCount: nonNeg(raw.sjPhotoCount),
+    sjMuatPhotoCount: nonNeg(raw.sjMuatPhotoCount),
+    sjBongkarPhotoCount: nonNeg(raw.sjBongkarPhotoCount),
     docStatus:
       raw.docStatus === 'SJ & Tiket Timbang Lengkap'
         ? 'SJ & Tiket Timbang Lengkap'
@@ -174,87 +194,22 @@ function loadLocalSettings(): AppSettings {
   }
 }
 
-function buildVendorFirestorePayload(v: Vendor, uid: string, isNew: boolean) {
-  const base: Record<string, unknown> = {
-    id: sanitizeId(v.id, 'vnd'),
-    ownerId: uid,
-    name: clampStr(v.name, 150, 'Vendor'),
-    paymentInfo: clampStr(v.paymentInfo, 300, '-'),
-    contactPerson: clampStr(v.contactPerson, 120, ''),
-    notes: clampStr(v.notes, 500, ''),
-    createdAt: clampStr(v.createdAt, 32, getTodayIso()),
-    serverUpdatedAt: serverTimestamp(),
-  };
-  if (isNew) {
-    base.serverCreatedAt = serverTimestamp();
-  }
-  return base;
-}
-
-function buildRitaseFirestorePayload(r: Ritase, uid: string, isNew: boolean) {
-  const base: Record<string, unknown> = {
-    id: sanitizeId(r.id, 'rit'),
-    ownerId: uid,
-    tanggalMuat: clampStr(r.tanggalMuat, 32, getTodayIso()),
-    vendorId: sanitizeId(r.vendorId, 'vnd'),
-    nopol: clampStr(r.nopol, 40, '-'),
-    namaSopir: clampStr(r.namaSopir, 120, '-'),
-    jenisMuatan: clampStr(r.jenisMuatan, 120, 'Barang Curah'),
-    lokasiMuat: clampStr(r.lokasiMuat, 150, '-'),
-    lokasiBongkar: clampStr(r.lokasiBongkar, 150, '-'),
-    beratMuatKg: nonNeg(r.beratMuatKg),
-    beratBongkarKg: nonNeg(r.beratBongkarKg),
-    hargaPusatPerKg: nonNeg(r.hargaPusatPerKg),
-    hargaJualVendorPerKg: nonNeg(r.hargaJualVendorPerKg),
-    uangJalan: nonNeg(r.uangJalan),
-    sumberUangJalan: r.sumberUangJalan === 'Pusat' ? 'Pusat' : 'Broker',
-    ujPusatMode:
-      r.sumberUangJalan === 'Pusat' && r.ujPusatMode === 'Di Hold Broker'
-        ? 'Di Hold Broker'
-        : 'Transfer ke Vendor',
-    uangJalanHoldBroker: nonNeg(r.uangJalanHoldBroker),
-    biayaKartuGto: nonNeg(r.biayaKartuGto),
-    toleransiSusutPersen: nonNeg(
-      r.toleransiSusutPersen !== undefined ? r.toleransiSusutPersen : 0.3
-    ),
-    hargaClaimSusutPerKg: nonNeg(r.hargaClaimSusutPerKg),
-    sjPhotoCount: nonNeg(r.sjPhotoCount),
-    docStatus:
-      r.docStatus === 'SJ & Tiket Timbang Lengkap'
-        ? 'SJ & Tiket Timbang Lengkap'
-        : 'SJ & Tiket Timbang Belum Balik',
-    vendorPaymentStatus: r.vendorPaymentStatus === 'Lunas' ? 'Lunas' : 'Belum Lunas',
-    pusatPaymentStatus:
-      r.pusatPaymentStatus === 'Sudah Dibayar Pusat'
-        ? 'Sudah Dibayar Pusat'
-        : 'Belum Dibayar Pusat',
-    createdAt: clampStr(r.createdAt, 32, getTodayIso()),
-    updatedAt: clampStr(r.updatedAt, 32, getTodayIso()),
-    serverUpdatedAt: serverTimestamp(),
-  };
-
-  if (r.paidAt && String(r.paidAt).trim()) {
-    base.paidAt = clampStr(r.paidAt, 32);
-  }
-  if (isNew) {
-    base.serverCreatedAt = serverTimestamp();
-  }
-  return base;
-}
-
-function describeFirestoreError(err: unknown): string {
-  const msg = err instanceof Error ? err.message : String(err || '');
-  const lower = msg.toLowerCase();
-  if (lower.includes('quota exceeded') || lower.includes('resource-exhausted')) {
-    return 'Kuota harian database cloud telah tercapai. Kuota akan pulih otomatis besok.';
-  }
-  if (lower.includes('permission') || lower.includes('insufficient')) {
-    return 'Izin akses database cloud ditolak. Pastikan Anda login dengan akun Google yang terverifikasi.';
-  }
-  if (lower.includes('offline') || lower.includes('unavailable') || lower.includes('network')) {
-    return 'Koneksi ke server cloud terputus atau perangkat sedang offline.';
-  }
-  return msg || 'Terjadi kendala saat menyinkronkan data ke Google Cloud.';
+function buildRitaseFingerprint(r: Ritase, vendorNameLookup: Map<string, string>): string {
+  const vendorLabel = vendorNameLookup.get(r.vendorId) || r.vendorId;
+  return [
+    r.tanggalMuat,
+    normalizeTextKey(vendorLabel),
+    normalizeNopolKey(r.nopol),
+    normalizeTextKey(r.namaSopir),
+    normalizeTextKey(r.jenisMuatan),
+    normalizeTextKey(r.lokasiMuat),
+    normalizeTextKey(r.lokasiBongkar),
+    Number(r.beratMuatKg) || 0,
+    Number(r.beratBongkarKg) || 0,
+    Number(r.hargaPusatPerKg) || 0,
+    Number(r.hargaJualVendorPerKg) || 0,
+    Number(r.uangJalan) || 0,
+  ].join('|');
 }
 
 export function useTransportStore() {
@@ -264,44 +219,21 @@ export function useTransportStore() {
   );
   const [appSettings, setAppSettings] = useState<AppSettings>(() => loadLocalSettings());
 
-  const [user, setUser] = useState<User | null>(null);
-  const [authLoading, setAuthLoading] = useState(true);
-  const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('local');
-  const [syncError, setSyncError] = useState<string | null>(null);
-  const [syncRetryNonce, setSyncRetryNonce] = useState(0);
-  const [cloudEmptyWithLocalData, setCloudEmptyWithLocalData] = useState(false);
-
-  const cloudLoadedFlagsRef = useRef({ vendors: false, ritase: false });
-  const cloudVendorsRef = useRef<Vendor[]>([]);
-  const cloudRitaseRef = useRef<Ritase[]>([]);
-  const cloudAdjustmentsRef = useRef<Record<string, NotaAdjustment>>({});
-  const preLoginLocalDbRef = useRef<BrokerDatabase>(loadLocalDatabase());
-  const preLoginLocalPhotosRef = useRef<Record<string, RitasePhoto[]>>(loadLocalPhotos());
-  const appSettingsRef = useRef<AppSettings>(appSettings);
-  appSettingsRef.current = appSettings;
-
-  // Simpan selalu ke localStorage saat mode offline / local, atau cache salinan offline
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
-      if (!user) {
-        preLoginLocalDbRef.current = db;
-      }
     } catch {
       // Ignore storage quota issues safely
     }
-  }, [db, user]);
+  }, [db]);
 
   useEffect(() => {
     try {
       localStorage.setItem(PHOTOS_STORAGE_KEY, JSON.stringify(localPhotosMap));
-      if (!user) {
-        preLoginLocalPhotosRef.current = localPhotosMap;
-      }
     } catch {
       // Ignore storage quota issues safely
     }
-  }, [localPhotosMap, user]);
+  }, [localPhotosMap]);
 
   useEffect(() => {
     try {
@@ -310,263 +242,6 @@ export function useTransportStore() {
       // Ignore storage quota issues safely
     }
   }, [appSettings]);
-
-  // Auth listener
-  useEffect(() => {
-    const unsubAuth = onAuthStateChanged(auth, (nextUser) => {
-      setUser(nextUser);
-      setAuthLoading(false);
-      if (!nextUser) {
-        cloudLoadedFlagsRef.current = { vendors: false, ritase: false };
-        setCloudEmptyWithLocalData(false);
-        setSyncStatus('local');
-        setSyncError(null);
-        setDb(loadLocalDatabase());
-        setAppSettings(loadLocalSettings());
-      }
-    });
-    return () => unsubAuth();
-  }, []);
-
-  useEffect(() => {
-    if (!user) return;
-    const uid = user.uid;
-    setSyncStatus('syncing');
-    setSyncError(null);
-    cloudLoadedFlagsRef.current = { vendors: false, ritase: false };
-
-    const checkInitialCloudEmpty = () => {
-      if (!cloudLoadedFlagsRef.current.vendors || !cloudLoadedFlagsRef.current.ritase) return;
-      setSyncStatus('synced');
-      setSyncError(null);
-      const cloudEmpty =
-        cloudVendorsRef.current.length === 0 && cloudRitaseRef.current.length === 0;
-      const localHasData =
-        preLoginLocalDbRef.current.vendors.length > 0 ||
-        preLoginLocalDbRef.current.ritase.length > 0;
-      setCloudEmptyWithLocalData(cloudEmpty && localHasData);
-    };
-
-    const vendorsPath = `users/${uid}/vendors`;
-    const ritasePath = `users/${uid}/ritase`;
-    const adjPath = `users/${uid}/notaAdjustments`;
-    const settingsPath = `users/${uid}/settings`;
-
-    const unsubVendors = onSnapshot(
-      query(collection(firestoreDb, vendorsPath), where('ownerId', '==', uid)),
-      (snap) => {
-        const list: Vendor[] = snap.docs
-          .map((d) => {
-            const data = d.data();
-            return {
-              id: String(data.id || d.id),
-              name: String(data.name || ''),
-              paymentInfo: String(data.paymentInfo || ''),
-              contactPerson: data.contactPerson ? String(data.contactPerson) : undefined,
-              notes: data.notes ? String(data.notes) : undefined,
-              createdAt: String(data.createdAt || getTodayIso()),
-            };
-          })
-          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-
-        cloudVendorsRef.current = list;
-        cloudLoadedFlagsRef.current.vendors = true;
-        setDb((prev) => ({ ...prev, vendors: list }));
-        checkInitialCloudEmpty();
-      },
-      (err) => {
-        setSyncStatus('error');
-        setSyncError(describeFirestoreError(err));
-        handleFirestoreError(err, OperationType.LIST, vendorsPath);
-      }
-    );
-
-    const unsubRitase = onSnapshot(
-      query(collection(firestoreDb, ritasePath), where('ownerId', '==', uid)),
-      (snap) => {
-        const list: Ritase[] = snap.docs
-          .map((d) => migrateLegacyRitase({ ...(d.data() as Record<string, unknown>), id: d.id }))
-          .sort((a, b) => b.tanggalMuat.localeCompare(a.tanggalMuat));
-
-        cloudRitaseRef.current = list;
-        cloudLoadedFlagsRef.current.ritase = true;
-        setDb((prev) => ({ ...prev, ritase: list }));
-        checkInitialCloudEmpty();
-      },
-      (err) => {
-        setSyncStatus('error');
-        setSyncError(describeFirestoreError(err));
-        handleFirestoreError(err, OperationType.LIST, ritasePath);
-      }
-    );
-
-    const unsubAdj = onSnapshot(
-      query(collection(firestoreDb, adjPath), where('ownerId', '==', uid)),
-      (snap) => {
-        const map: Record<string, NotaAdjustment> = {};
-        snap.docs.forEach((d) => {
-          const data = d.data();
-          map[d.id] = {
-            biayaKartuGto: data.biayaKartuGto ? String(data.biayaKartuGto) : '0',
-            tarifClaimPerKg: data.tarifClaimPerKg ? String(data.tarifClaimPerKg) : '0',
-            tarifClaimPerRitase:
-              data.tarifClaimPerRitase && typeof data.tarifClaimPerRitase === 'object'
-                ? (data.tarifClaimPerRitase as Record<string, string>)
-                : {},
-          };
-        });
-        cloudAdjustmentsRef.current = map;
-        setDb((prev) => ({ ...prev, notaAdjustments: map }));
-      },
-      (err) => {
-        setSyncStatus('error');
-        setSyncError(describeFirestoreError(err));
-        handleFirestoreError(err, OperationType.LIST, adjPath);
-      }
-    );
-
-    const unsubSettings = onSnapshot(
-      doc(firestoreDb, settingsPath, SETTINGS_DOC_ID),
-      (snap) => {
-        if (snap.exists()) {
-          const data = snap.data();
-          setAppSettings((prev) => ({
-            companyName:
-              data.companyName !== undefined ? String(data.companyName) : prev.companyName,
-            defaultClientName:
-              data.defaultClientName !== undefined
-                ? String(data.defaultClientName)
-                : prev.defaultClientName,
-            preferredPrinter:
-              data.preferredPrinter !== undefined
-                ? String(data.preferredPrinter)
-                : prev.preferredPrinter,
-          }));
-        }
-      },
-      (err) => {
-        setSyncStatus('error');
-        setSyncError(describeFirestoreError(err));
-        handleFirestoreError(err, OperationType.GET, `${settingsPath}/${SETTINGS_DOC_ID}`);
-      }
-    );
-
-    return () => {
-      unsubVendors();
-      unsubRitase();
-      unsubAdj();
-      unsubSettings();
-    };
-  }, [user, syncRetryNonce]);
-
-  const signInWithGoogle = async () => {
-    setSyncError(null);
-    await signInWithPopup(auth, googleProvider);
-  };
-
-  const signOutGoogle = async () => {
-    setSyncError(null);
-    await signOut(auth);
-  };
-
-  const retrySync = useCallback(() => {
-    setSyncError(null);
-    setSyncRetryNonce((n) => n + 1);
-  }, []);
-
-  const clearSyncError = useCallback(() => {
-    setSyncError(null);
-  }, []);
-
-  const uploadLocalToCloud = async () => {
-    if (!user) return;
-    const uid = user.uid;
-    const sourceDb = preLoginLocalDbRef.current;
-    const sourcePhotos = preLoginLocalPhotosRef.current;
-    setSyncStatus('syncing');
-    setSyncError(null);
-
-    const vendorIdSet = new Set<string>();
-    const vendorsToUpload = (sourceDb.vendors || []).map((v) => {
-      const cleanId = sanitizeId(v.id, 'vnd');
-      vendorIdSet.add(cleanId);
-      return { ...v, id: cleanId };
-    });
-
-    for (const v of vendorsToUpload) {
-      const p = `users/${uid}/vendors/${v.id}`;
-      try {
-        await setDoc(doc(firestoreDb, `users/${uid}/vendors`, v.id), buildVendorFirestorePayload(v, uid, true));
-      } catch (err) {
-        setSyncStatus('error');
-        handleFirestoreError(err, OperationType.CREATE, p);
-      }
-    }
-
-    const ritaseToUpload = (sourceDb.ritase || []).map((r) => ({
-      ...r,
-      id: sanitizeId(r.id, 'rit'),
-      vendorId: sanitizeId(r.vendorId, 'vnd'),
-    }));
-
-    for (const r of ritaseToUpload) {
-      const p = `users/${uid}/ritase/${r.id}`;
-      try {
-        await setDoc(doc(firestoreDb, `users/${uid}/ritase`, r.id), buildRitaseFirestorePayload(r, uid, true));
-      } catch (err) {
-        setSyncStatus('error');
-        handleFirestoreError(err, OperationType.CREATE, p);
-      }
-    }
-
-    const adjEntries = Object.entries(sourceDb.notaAdjustments || {});
-    for (const [key, adj] of adjEntries) {
-      const safeKey = sanitizeId(key, 'adj');
-      const p = `users/${uid}/notaAdjustments/${safeKey}`;
-      try {
-        await setDoc(doc(firestoreDb, `users/${uid}/notaAdjustments`, safeKey), {
-          id: safeKey,
-          ownerId: uid,
-          biayaKartuGto: clampStr(adj.biayaKartuGto ?? '0', 32, '0'),
-          tarifClaimPerKg: clampStr(adj.tarifClaimPerKg ?? '0', 32, '0'),
-          tarifClaimPerRitase: adj.tarifClaimPerRitase || {},
-          serverCreatedAt: serverTimestamp(),
-          serverUpdatedAt: serverTimestamp(),
-        });
-      } catch (err) {
-        setSyncStatus('error');
-        handleFirestoreError(err, OperationType.CREATE, p);
-      }
-    }
-
-    // Upload local SJ photos after ritase docs exist
-    for (const r of ritaseToUpload) {
-      const photos = sourcePhotos[r.id] || [];
-      for (const ph of photos) {
-        const cleanPhId = sanitizeId(ph.id, 'sj');
-        const p = `users/${uid}/ritasePhotos/${cleanPhId}`;
-        try {
-          await setDoc(doc(firestoreDb, `users/${uid}/ritasePhotos`, cleanPhId), {
-            id: cleanPhId,
-            ownerId: uid,
-            ritaseId: r.id,
-            dataUrl: ph.dataUrl,
-            fileName: clampStr(ph.fileName, 180, 'surat-jalan.jpg'),
-            ...(ph.caption ? { caption: clampStr(ph.caption, 200) } : {}),
-            createdAt: clampStr(ph.createdAt, 32, getTodayIso()),
-            serverCreatedAt: serverTimestamp(),
-            serverUpdatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          setSyncStatus('error');
-          handleFirestoreError(err, OperationType.CREATE, p);
-        }
-      }
-    }
-
-    setCloudEmptyWithLocalData(false);
-    setSyncStatus('synced');
-  };
 
   const addVendor = (payload: Omit<Vendor, 'id' | 'createdAt'>) => {
     const newVendor: Vendor = {
@@ -579,16 +254,6 @@ export function useTransportStore() {
       createdAt: getTodayIso(),
     };
 
-    if (user) {
-      const uid = user.uid;
-      const path = `users/${uid}/vendors/${newVendor.id}`;
-      void setDoc(
-        doc(firestoreDb, `users/${uid}/vendors`, newVendor.id),
-        buildVendorFirestorePayload(newVendor, uid, true)
-      ).catch((err) => handleFirestoreError(err, OperationType.CREATE, path));
-      return newVendor;
-    }
-
     setDb((prev) => ({
       ...prev,
       vendors: [newVendor, ...prev.vendors],
@@ -597,19 +262,6 @@ export function useTransportStore() {
   };
 
   const updateVendor = (id: string, payload: Omit<Vendor, 'id' | 'createdAt'>) => {
-    if (user) {
-      const uid = user.uid;
-      const path = `users/${uid}/vendors/${id}`;
-      void updateDoc(doc(firestoreDb, `users/${uid}/vendors`, id), {
-        name: clampStr(payload.name, 150, 'Vendor'),
-        paymentInfo: clampStr(payload.paymentInfo, 300, '-'),
-        contactPerson: clampStr(payload.contactPerson, 120, ''),
-        notes: clampStr(payload.notes, 500, ''),
-        serverUpdatedAt: serverTimestamp(),
-      }).catch((err) => handleFirestoreError(err, OperationType.UPDATE, path));
-      return;
-    }
-
     setDb((prev) => ({
       ...prev,
       vendors: prev.vendors.map((v) => (v.id === id ? { ...v, ...payload } : v)),
@@ -617,15 +269,6 @@ export function useTransportStore() {
   };
 
   const deleteVendor = (id: string) => {
-    if (user) {
-      const uid = user.uid;
-      const path = `users/${uid}/vendors/${id}`;
-      void deleteDoc(doc(firestoreDb, `users/${uid}/vendors`, id)).catch((err) =>
-        handleFirestoreError(err, OperationType.DELETE, path)
-      );
-      return;
-    }
-
     setDb((prev) => ({
       ...prev,
       vendors: prev.vendors.filter((v) => v.id !== id),
@@ -638,20 +281,12 @@ export function useTransportStore() {
       ...payload,
       id: generateId('rit'),
       sjPhotoCount: nonNeg(payload.sjPhotoCount),
+      sjMuatPhotoCount: nonNeg(payload.sjMuatPhotoCount),
+      sjBongkarPhotoCount: nonNeg(payload.sjBongkarPhotoCount),
       paidAt: payload.vendorPaymentStatus === 'Lunas' ? today : undefined,
       createdAt: today,
       updatedAt: today,
     };
-
-    if (user) {
-      const uid = user.uid;
-      const path = `users/${uid}/ritase/${newRitase.id}`;
-      void setDoc(
-        doc(firestoreDb, `users/${uid}/ritase`, newRitase.id),
-        buildRitaseFirestorePayload(newRitase, uid, true)
-      ).catch((err) => handleFirestoreError(err, OperationType.CREATE, path));
-      return newRitase;
-    }
 
     setDb((prev) => ({
       ...prev,
@@ -662,47 +297,6 @@ export function useTransportStore() {
 
   const updateRitase = (id: string, payload: Omit<Ritase, 'id' | 'createdAt' | 'updatedAt'>) => {
     const today = getTodayIso();
-    if (user) {
-      const uid = user.uid;
-      const existing = db.ritase.find((r) => r.id === id);
-      const nextPaidAt =
-        payload.vendorPaymentStatus === 'Lunas' ? existing?.paidAt || today : undefined;
-      const path = `users/${uid}/ritase/${id}`;
-      void updateDoc(doc(firestoreDb, `users/${uid}/ritase`, id), {
-        tanggalMuat: clampStr(payload.tanggalMuat, 32, today),
-        vendorId: sanitizeId(payload.vendorId, 'vnd'),
-        nopol: clampStr(payload.nopol, 40, '-'),
-        namaSopir: clampStr(payload.namaSopir, 120, '-'),
-        jenisMuatan: clampStr(payload.jenisMuatan, 120, 'Barang Curah'),
-        lokasiMuat: clampStr(payload.lokasiMuat, 150, '-'),
-        lokasiBongkar: clampStr(payload.lokasiBongkar, 150, '-'),
-        beratMuatKg: nonNeg(payload.beratMuatKg),
-        beratBongkarKg: nonNeg(payload.beratBongkarKg),
-        hargaPusatPerKg: nonNeg(payload.hargaPusatPerKg),
-        hargaJualVendorPerKg: nonNeg(payload.hargaJualVendorPerKg),
-        uangJalan: nonNeg(payload.uangJalan),
-        sumberUangJalan: payload.sumberUangJalan === 'Pusat' ? 'Pusat' : 'Broker',
-        ujPusatMode:
-          payload.sumberUangJalan === 'Pusat' && payload.ujPusatMode === 'Di Hold Broker'
-            ? 'Di Hold Broker'
-            : 'Transfer ke Vendor',
-        uangJalanHoldBroker: nonNeg(payload.uangJalanHoldBroker),
-        biayaKartuGto: nonNeg(payload.biayaKartuGto),
-        toleransiSusutPersen: nonNeg(
-          payload.toleransiSusutPersen !== undefined ? payload.toleransiSusutPersen : 0.3
-        ),
-        hargaClaimSusutPerKg: nonNeg(payload.hargaClaimSusutPerKg),
-        sjPhotoCount: nonNeg(payload.sjPhotoCount ?? existing?.sjPhotoCount ?? 0),
-        docStatus: payload.docStatus,
-        vendorPaymentStatus: payload.vendorPaymentStatus,
-        pusatPaymentStatus: payload.pusatPaymentStatus,
-        paidAt: nextPaidAt ? clampStr(nextPaidAt, 32) : deleteField(),
-        updatedAt: today,
-        serverUpdatedAt: serverTimestamp(),
-      }).catch((err) => handleFirestoreError(err, OperationType.UPDATE, path));
-      return;
-    }
-
     setDb((prev) => ({
       ...prev,
       ritase: prev.ritase.map((r) => {
@@ -710,6 +304,16 @@ export function useTransportStore() {
         return {
           ...r,
           ...payload,
+          sjPhotoCount:
+            payload.sjPhotoCount !== undefined ? nonNeg(payload.sjPhotoCount) : r.sjPhotoCount,
+          sjMuatPhotoCount:
+            payload.sjMuatPhotoCount !== undefined
+              ? nonNeg(payload.sjMuatPhotoCount)
+              : r.sjMuatPhotoCount,
+          sjBongkarPhotoCount:
+            payload.sjBongkarPhotoCount !== undefined
+              ? nonNeg(payload.sjBongkarPhotoCount)
+              : r.sjBongkarPhotoCount,
           paidAt: payload.vendorPaymentStatus === 'Lunas' ? r.paidAt || today : undefined,
           updatedAt: today,
         };
@@ -723,18 +327,6 @@ export function useTransportStore() {
     beratBongkarKg: number
   ) => {
     const today = getTodayIso();
-    if (user) {
-      const uid = user.uid;
-      const path = `users/${uid}/ritase/${id}`;
-      void updateDoc(doc(firestoreDb, `users/${uid}/ritase`, id), {
-        beratMuatKg: nonNeg(beratMuatKg),
-        beratBongkarKg: nonNeg(beratBongkarKg),
-        updatedAt: today,
-        serverUpdatedAt: serverTimestamp(),
-      }).catch((err) => handleFirestoreError(err, OperationType.UPDATE, path));
-      return;
-    }
-
     setDb((prev) => ({
       ...prev,
       ritase: prev.ritase.map((r) => {
@@ -750,25 +342,6 @@ export function useTransportStore() {
   };
 
   const deleteRitase = (id: string) => {
-    if (user) {
-      const uid = user.uid;
-      const path = `users/${uid}/ritase/${id}`;
-      void deleteDoc(doc(firestoreDb, `users/${uid}/ritase`, id)).catch((err) =>
-        handleFirestoreError(err, OperationType.DELETE, path)
-      );
-      // Cleanup related photos best-effort
-      void getDocs(
-        query(
-          collection(firestoreDb, `users/${uid}/ritasePhotos`),
-          where('ownerId', '==', uid),
-          where('ritaseId', '==', id)
-        )
-      )
-        .then((snap) => Promise.all(snap.docs.map((d) => deleteDoc(d.ref))))
-        .catch(() => {});
-      return;
-    }
-
     setDb((prev) => ({
       ...prev,
       ritase: prev.ritase.filter((r) => r.id !== id),
@@ -783,44 +356,21 @@ export function useTransportStore() {
 
   const toggleDocStatus = (id: string) => {
     const today = getTodayIso();
-    const target = db.ritase.find((r) => r.id === id);
-    const nextDocStatus =
-      target?.docStatus === 'SJ & Tiket Timbang Lengkap'
-        ? 'SJ & Tiket Timbang Belum Balik'
-        : 'SJ & Tiket Timbang Lengkap';
-
-    if (user) {
-      const uid = user.uid;
-      const path = `users/${uid}/ritase/${id}`;
-      void updateDoc(doc(firestoreDb, `users/${uid}/ritase`, id), {
-        docStatus: nextDocStatus,
-        updatedAt: today,
-        serverUpdatedAt: serverTimestamp(),
-      }).catch((err) => handleFirestoreError(err, OperationType.UPDATE, path));
-      return;
-    }
-
     setDb((prev) => ({
       ...prev,
-      ritase: prev.ritase.map((r) =>
-        r.id === id ? { ...r, docStatus: nextDocStatus, updatedAt: today } : r
-      ),
+      ritase: prev.ritase.map((r) => {
+        if (r.id !== id) return r;
+        const nextDocStatus =
+          r.docStatus === 'SJ & Tiket Timbang Lengkap'
+            ? 'SJ & Tiket Timbang Belum Balik'
+            : 'SJ & Tiket Timbang Lengkap';
+        return { ...r, docStatus: nextDocStatus, updatedAt: today };
+      }),
     }));
   };
 
   const markDocLengkap = (id: string) => {
     const today = getTodayIso();
-    if (user) {
-      const uid = user.uid;
-      const path = `users/${uid}/ritase/${id}`;
-      void updateDoc(doc(firestoreDb, `users/${uid}/ritase`, id), {
-        docStatus: 'SJ & Tiket Timbang Lengkap',
-        updatedAt: today,
-        serverUpdatedAt: serverTimestamp(),
-      }).catch((err) => handleFirestoreError(err, OperationType.UPDATE, path));
-      return;
-    }
-
     setDb((prev) => ({
       ...prev,
       ritase: prev.ritase.map((r) =>
@@ -833,21 +383,6 @@ export function useTransportStore() {
 
   const toggleVendorPaymentStatus = (id: string) => {
     const today = getTodayIso();
-    const target = db.ritase.find((r) => r.id === id);
-    const nextStatus = target?.vendorPaymentStatus === 'Lunas' ? 'Belum Lunas' : 'Lunas';
-
-    if (user) {
-      const uid = user.uid;
-      const path = `users/${uid}/ritase/${id}`;
-      void updateDoc(doc(firestoreDb, `users/${uid}/ritase`, id), {
-        vendorPaymentStatus: nextStatus,
-        paidAt: nextStatus === 'Lunas' ? today : deleteField(),
-        updatedAt: today,
-        serverUpdatedAt: serverTimestamp(),
-      }).catch((err) => handleFirestoreError(err, OperationType.UPDATE, path));
-      return;
-    }
-
     setDb((prev) => ({
       ...prev,
       ritase: prev.ritase.map((r) => {
@@ -865,28 +400,16 @@ export function useTransportStore() {
 
   const togglePusatPaymentStatus = (id: string) => {
     const today = getTodayIso();
-    const target = db.ritase.find((r) => r.id === id);
-    const nextStatus =
-      target?.pusatPaymentStatus === 'Sudah Dibayar Pusat'
-        ? 'Belum Dibayar Pusat'
-        : 'Sudah Dibayar Pusat';
-
-    if (user) {
-      const uid = user.uid;
-      const path = `users/${uid}/ritase/${id}`;
-      void updateDoc(doc(firestoreDb, `users/${uid}/ritase`, id), {
-        pusatPaymentStatus: nextStatus,
-        updatedAt: today,
-        serverUpdatedAt: serverTimestamp(),
-      }).catch((err) => handleFirestoreError(err, OperationType.UPDATE, path));
-      return;
-    }
-
     setDb((prev) => ({
       ...prev,
-      ritase: prev.ritase.map((r) =>
-        r.id === id ? { ...r, pusatPaymentStatus: nextStatus, updatedAt: today } : r
-      ),
+      ritase: prev.ritase.map((r) => {
+        if (r.id !== id) return r;
+        const nextStatus =
+          r.pusatPaymentStatus === 'Sudah Dibayar Pusat'
+            ? 'Belum Dibayar Pusat'
+            : 'Sudah Dibayar Pusat';
+        return { ...r, pusatPaymentStatus: nextStatus, updatedAt: today };
+      }),
     }));
   };
 
@@ -894,25 +417,6 @@ export function useTransportStore() {
     if (ids.length === 0) return;
     const idSet = new Set(ids);
     const today = getTodayIso();
-
-    if (user) {
-      const uid = user.uid;
-      const batch = writeBatch(firestoreDb);
-      db.ritase.forEach((r) => {
-        if (!idSet.has(r.id)) return;
-        batch.update(doc(firestoreDb, `users/${uid}/ritase`, r.id), {
-          vendorPaymentStatus: 'Lunas',
-          paidAt: r.paidAt || today,
-          updatedAt: today,
-          serverUpdatedAt: serverTimestamp(),
-        });
-      });
-      void batch.commit().catch((err) =>
-        handleFirestoreError(err, OperationType.UPDATE, `users/${uid}/ritase`)
-      );
-      return;
-    }
-
     setDb((prev) => ({
       ...prev,
       ritase: prev.ritase.map((r) => {
@@ -931,23 +435,6 @@ export function useTransportStore() {
     if (ids.length === 0) return;
     const idSet = new Set(ids);
     const today = getTodayIso();
-
-    if (user) {
-      const uid = user.uid;
-      const batch = writeBatch(firestoreDb);
-      ids.forEach((id) => {
-        batch.update(doc(firestoreDb, `users/${uid}/ritase`, id), {
-          pusatPaymentStatus: 'Sudah Dibayar Pusat',
-          updatedAt: today,
-          serverUpdatedAt: serverTimestamp(),
-        });
-      });
-      void batch.commit().catch((err) =>
-        handleFirestoreError(err, OperationType.UPDATE, `users/${uid}/ritase`)
-      );
-      return;
-    }
-
     setDb((prev) => ({
       ...prev,
       ritase: prev.ritase.map((r) =>
@@ -959,33 +446,6 @@ export function useTransportStore() {
   };
 
   const updateNotaAdjustment = (key: string, adj: NotaAdjustment) => {
-    if (user) {
-      const uid = user.uid;
-      const safeKey = sanitizeId(key, 'adj');
-      const path = `users/${uid}/notaAdjustments/${safeKey}`;
-      const ref = doc(firestoreDb, `users/${uid}/notaAdjustments`, safeKey);
-      const cleanFields = {
-        biayaKartuGto: clampStr(adj.biayaKartuGto ?? '0', 32, '0'),
-        tarifClaimPerKg: clampStr(adj.tarifClaimPerKg ?? '0', 32, '0'),
-        tarifClaimPerRitase: adj.tarifClaimPerRitase || {},
-      };
-      void getDoc(ref)
-        .then((snap) => {
-          if (snap.exists()) {
-            return updateDoc(ref, { ...cleanFields, serverUpdatedAt: serverTimestamp() });
-          }
-          return setDoc(ref, {
-            id: safeKey,
-            ownerId: uid,
-            ...cleanFields,
-            serverCreatedAt: serverTimestamp(),
-            serverUpdatedAt: serverTimestamp(),
-          });
-        })
-        .catch((err) => handleFirestoreError(err, OperationType.WRITE, path));
-      return;
-    }
-
     setDb((prev) => ({
       ...prev,
       notaAdjustments: {
@@ -995,136 +455,53 @@ export function useTransportStore() {
     }));
   };
 
-  const updateAppSettings = useCallback(
-    (patch: Partial<AppSettings>) => {
-      const merged = { ...appSettingsRef.current, ...patch };
-      appSettingsRef.current = merged;
-      setAppSettings(merged);
-      if (user) {
-        const uid = user.uid;
-        const path = `users/${uid}/settings/${SETTINGS_DOC_ID}`;
-        const ref = doc(firestoreDb, `users/${uid}/settings`, SETTINGS_DOC_ID);
-        const cleanFields = {
-          companyName: clampStr(merged.companyName, 150, ''),
-          defaultClientName: clampStr(merged.defaultClientName, 150, ''),
-          preferredPrinter: clampStr(merged.preferredPrinter, 200, ''),
-        };
-        void getDoc(ref)
-          .then((snap) => {
-            if (snap.exists()) {
-              return updateDoc(ref, { ...cleanFields, serverUpdatedAt: serverTimestamp() });
-            }
-            return setDoc(ref, {
-              id: SETTINGS_DOC_ID,
-              ownerId: uid,
-              ...cleanFields,
-              serverCreatedAt: serverTimestamp(),
-              serverUpdatedAt: serverTimestamp(),
-            });
-          })
-          .catch((err) => {
-            setSyncStatus('error');
-            setSyncError(describeFirestoreError(err));
-            handleFirestoreError(err, OperationType.WRITE, path);
-          });
-      }
-    },
-    [user]
-  );
+  const updateAppSettings = useCallback((patch: Partial<AppSettings>) => {
+    setAppSettings((prev) => ({ ...prev, ...patch }));
+  }, []);
 
-  // Foto Surat Jalan CRUD
+  // Foto Surat Jalan CRUD (lokal di perangkat & ikut dalam Backup JSON)
   const loadPhotosForRitase = useCallback(
     async (ritaseId: string): Promise<RitasePhoto[]> => {
-      if (!user) {
-        return localPhotosMap[ritaseId] || [];
-      }
-      const uid = user.uid;
-      const path = `users/${uid}/ritasePhotos`;
-      try {
-        const snap = await getDocs(
-          query(
-            collection(firestoreDb, path),
-            where('ownerId', '==', uid),
-            where('ritaseId', '==', ritaseId)
-          )
-        );
-        return snap.docs
-          .map((d) => {
-            const data = d.data();
-            return {
-              id: String(data.id || d.id),
-              ritaseId: String(data.ritaseId || ritaseId),
-              dataUrl: String(data.dataUrl || ''),
-              fileName: String(data.fileName || 'surat-jalan.jpg'),
-              caption: data.caption ? String(data.caption) : undefined,
-              createdAt: String(data.createdAt || getTodayIso()),
-            };
-          })
-          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-      } catch (err) {
-        handleFirestoreError(err, OperationType.LIST, path);
-      }
+      return localPhotosMap[ritaseId] || [];
     },
-    [user, localPhotosMap]
+    [localPhotosMap]
   );
 
   const addRitasePhotos = useCallback(
-    async (ritaseId: string, files: File[], caption?: string): Promise<RitasePhoto[]> => {
+    async (
+      ritaseId: string,
+      files: File[],
+      category: SjPhotoCategory = 'muat',
+      caption?: string
+    ): Promise<RitasePhoto[]> => {
       const today = getTodayIso();
       const compressed = await Promise.all(files.map((f) => compressSuratJalanImage(f)));
       const newItems: RitasePhoto[] = compressed.map((item) => ({
         id: generateId('sj'),
         ritaseId,
+        category,
         dataUrl: item.dataUrl,
         fileName: item.fileName,
         caption: caption ? clampStr(caption, 200) : undefined,
         createdAt: today,
       }));
 
-      if (user) {
-        const uid = user.uid;
-        for (const photo of newItems) {
-          const p = `users/${uid}/ritasePhotos/${photo.id}`;
-          try {
-            await setDoc(doc(firestoreDb, `users/${uid}/ritasePhotos`, photo.id), {
-              id: photo.id,
-              ownerId: uid,
-              ritaseId: photo.ritaseId,
-              dataUrl: photo.dataUrl,
-              fileName: clampStr(photo.fileName, 180, 'surat-jalan.jpg'),
-              ...(photo.caption ? { caption: photo.caption } : {}),
-              createdAt: photo.createdAt,
-              serverCreatedAt: serverTimestamp(),
-              serverUpdatedAt: serverTimestamp(),
-            });
-          } catch (err) {
-            handleFirestoreError(err, OperationType.CREATE, p);
-          }
-        }
-
-        const existingRit = db.ritase.find((r) => r.id === ritaseId);
-        const nextCount = (existingRit?.sjPhotoCount || 0) + newItems.length;
-        const ritPath = `users/${uid}/ritase/${ritaseId}`;
-        try {
-          await updateDoc(doc(firestoreDb, `users/${uid}/ritase`, ritaseId), {
-            sjPhotoCount: nextCount,
-            updatedAt: today,
-            serverUpdatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, ritPath);
-        }
-
-        return newItems;
-      }
-
       setLocalPhotosMap((prev) => {
         const existingList = prev[ritaseId] || [];
         const updatedList = [...newItems, ...existingList];
+        const counts = countPhotosByCategory(updatedList);
         setDb((prevDb) => ({
           ...prevDb,
           ritase: prevDb.ritase.map((r) =>
-            r.id === ritaseId ? { ...r, sjPhotoCount: updatedList.length, updatedAt: today } : r
+            r.id === ritaseId
+              ? {
+                  ...r,
+                  sjPhotoCount: counts.total,
+                  sjMuatPhotoCount: counts.muat,
+                  sjBongkarPhotoCount: counts.bongkar,
+                  updatedAt: today,
+                }
+              : r
           ),
         }));
         return {
@@ -1135,54 +512,262 @@ export function useTransportStore() {
 
       return newItems;
     },
-    [user, db.ritase]
+    []
   );
 
-  const deleteRitasePhoto = useCallback(
-    async (ritaseId: string, photoId: string) => {
-      const today = getTodayIso();
-      if (user) {
-        const uid = user.uid;
-        const p = `users/${uid}/ritasePhotos/${photoId}`;
-        try {
-          await deleteDoc(doc(firestoreDb, `users/${uid}/ritasePhotos`, photoId));
-        } catch (err) {
-          handleFirestoreError(err, OperationType.DELETE, p);
-        }
+  const deleteRitasePhoto = useCallback(async (ritaseId: string, photoId: string) => {
+    const today = getTodayIso();
+    setLocalPhotosMap((prev) => {
+      const nextList = (prev[ritaseId] || []).filter((p) => p.id !== photoId);
+      const counts = countPhotosByCategory(nextList);
+      setDb((prevDb) => ({
+        ...prevDb,
+        ritase: prevDb.ritase.map((r) =>
+          r.id === ritaseId
+            ? {
+                ...r,
+                sjPhotoCount: counts.total,
+                sjMuatPhotoCount: counts.muat,
+                sjBongkarPhotoCount: counts.bongkar,
+                updatedAt: today,
+              }
+            : r
+        ),
+      }));
+      if (nextList.length === 0) {
+        const copy = { ...prev };
+        delete copy[ritaseId];
+        return copy;
+      }
+      return {
+        ...prev,
+        [ritaseId]: nextList,
+      };
+    });
+  }, []);
 
-        const existingRit = db.ritase.find((r) => r.id === ritaseId);
-        const nextCount = Math.max(0, (existingRit?.sjPhotoCount || 1) - 1);
-        const ritPath = `users/${uid}/ritase/${ritaseId}`;
-        try {
-          await updateDoc(doc(firestoreDb, `users/${uid}/ritase`, ritaseId), {
-            sjPhotoCount: nextCount,
-            updatedAt: today,
-            serverUpdatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, ritPath);
-        }
-        return;
+  /**
+   * Gabungkan backup (semua atau per rentang tanggal) ke database saat ini
+   * dengan deduplikasi ID + fingerprint ritase/vendor/foto agar tidak pernah double.
+   */
+  const mergeDatabase = (
+    incomingDb: BrokerDatabase,
+    incomingPhotos?: Record<string, RitasePhoto[]>
+  ): MergeRestoreSummary => {
+    const normalizedVendors: Vendor[] = (incomingDb.vendors || []).map((v) => ({
+      id: sanitizeId(v.id, 'vnd'),
+      name: clampStr(v.name, 150, 'Vendor'),
+      paymentInfo: clampStr(v.paymentInfo, 300, '-'),
+      contactPerson: v.contactPerson ? clampStr(v.contactPerson, 120) : '',
+      notes: v.notes ? clampStr(v.notes, 500) : '',
+      createdAt: clampStr(v.createdAt, 32, getTodayIso()),
+    }));
+
+    const normalizedRitase: Ritase[] = (incomingDb.ritase || []).map((item) =>
+      migrateLegacyRitase(item as unknown as Record<string, unknown>)
+    );
+
+    // 1. Deduplicate Vendors
+    const nextVendors = [...db.vendors];
+    const vendorIdxById = new Map<string, number>();
+    const vendorIdxByName = new Map<string, number>();
+    nextVendors.forEach((v, idx) => {
+      vendorIdxById.set(v.id, idx);
+      const nk = normalizeTextKey(v.name);
+      if (nk) vendorIdxByName.set(nk, idx);
+    });
+
+    const vendorIdRemap = new Map<string, string>();
+    let addedVendors = 0;
+    let updatedVendors = 0;
+
+    for (const v of normalizedVendors) {
+      const nameKey = normalizeTextKey(v.name);
+      let existingIdx = vendorIdxById.get(v.id);
+      if (existingIdx === undefined && nameKey) {
+        existingIdx = vendorIdxByName.get(nameKey);
       }
 
-      setLocalPhotosMap((prev) => {
-        const nextList = (prev[ritaseId] || []).filter((p) => p.id !== photoId);
-        setDb((prevDb) => ({
-          ...prevDb,
-          ritase: prevDb.ritase.map((r) =>
-            r.id === ritaseId ? { ...r, sjPhotoCount: nextList.length, updatedAt: today } : r
-          ),
-        }));
-        return {
-          ...prev,
-          [ritaseId]: nextList,
+      if (existingIdx !== undefined) {
+        const current = nextVendors[existingIdx];
+        vendorIdRemap.set(v.id, current.id);
+        const mergedVendor: Vendor = {
+          ...current,
+          name: v.name || current.name,
+          paymentInfo:
+            v.paymentInfo && v.paymentInfo !== '-' ? v.paymentInfo : current.paymentInfo,
+          contactPerson: v.contactPerson || current.contactPerson,
+          notes: v.notes || current.notes,
         };
-      });
-    },
-    [user, db.ritase]
-  );
+        if (
+          mergedVendor.name !== current.name ||
+          mergedVendor.paymentInfo !== current.paymentInfo ||
+          mergedVendor.contactPerson !== current.contactPerson ||
+          mergedVendor.notes !== current.notes
+        ) {
+          nextVendors[existingIdx] = mergedVendor;
+          updatedVendors += 1;
+        }
+      } else {
+        const newIdx = nextVendors.length;
+        nextVendors.push(v);
+        vendorIdxById.set(v.id, newIdx);
+        if (nameKey) vendorIdxByName.set(nameKey, newIdx);
+        vendorIdRemap.set(v.id, v.id);
+        addedVendors += 1;
+      }
+    }
 
-  const restoreDatabase = (nextDb: BrokerDatabase) => {
+    // Build vendor name lookup across merged vendors & incoming vendors
+    const finalVendorNameMap = new Map<string, string>();
+    nextVendors.forEach((v) => finalVendorNameMap.set(v.id, v.name));
+    normalizedVendors.forEach((v) => {
+      if (!finalVendorNameMap.has(v.id)) finalVendorNameMap.set(v.id, v.name);
+    });
+
+    // 2. Deduplicate Ritase by ID and natural trip fingerprint
+    const nextRitase = [...db.ritase];
+    const ritaseIdxById = new Map<string, number>();
+    const ritaseIdxByFingerprint = new Map<string, number>();
+    nextRitase.forEach((r, idx) => {
+      ritaseIdxById.set(r.id, idx);
+      ritaseIdxByFingerprint.set(buildRitaseFingerprint(r, finalVendorNameMap), idx);
+    });
+
+    const ritaseIdRemap = new Map<string, string>();
+    let addedRitase = 0;
+    let updatedRitase = 0;
+
+    for (const r of normalizedRitase) {
+      const mappedVendorId = vendorIdRemap.get(r.vendorId) || r.vendorId;
+      const candidate: Ritase = {
+        ...r,
+        vendorId: mappedVendorId,
+      };
+      const fp = buildRitaseFingerprint(candidate, finalVendorNameMap);
+
+      let existingIdx = ritaseIdxById.get(candidate.id);
+      if (existingIdx === undefined) {
+        existingIdx = ritaseIdxByFingerprint.get(fp);
+      }
+
+      if (existingIdx !== undefined) {
+        const existing = nextRitase[existingIdx];
+        ritaseIdRemap.set(r.id, existing.id);
+        nextRitase[existingIdx] = {
+          ...candidate,
+          id: existing.id,
+          createdAt: existing.createdAt || candidate.createdAt,
+          sjPhotoCount: Math.max(existing.sjPhotoCount || 0, candidate.sjPhotoCount || 0),
+          sjMuatPhotoCount: Math.max(
+            existing.sjMuatPhotoCount || 0,
+            candidate.sjMuatPhotoCount || 0
+          ),
+          sjBongkarPhotoCount: Math.max(
+            existing.sjBongkarPhotoCount || 0,
+            candidate.sjBongkarPhotoCount || 0
+          ),
+        };
+        updatedRitase += 1;
+      } else {
+        const newIdx = nextRitase.length;
+        nextRitase.push(candidate);
+        ritaseIdxById.set(candidate.id, newIdx);
+        ritaseIdxByFingerprint.set(fp, newIdx);
+        ritaseIdRemap.set(r.id, candidate.id);
+        addedRitase += 1;
+      }
+    }
+
+    nextRitase.sort((a, b) => b.tanggalMuat.localeCompare(a.tanggalMuat));
+
+    // 3. Merge Nota Adjustments
+    const nextAdj: Record<string, NotaAdjustment> = {
+      ...(db.notaAdjustments || {}),
+    };
+    for (const [k, adj] of Object.entries(incomingDb.notaAdjustments || {})) {
+      const mappedKey = vendorIdRemap.get(k) || k;
+      const prevAdj = nextAdj[mappedKey];
+      nextAdj[mappedKey] = {
+        biayaKartuGto: adj.biayaKartuGto ?? prevAdj?.biayaKartuGto ?? '0',
+        tarifClaimPerKg: adj.tarifClaimPerKg ?? prevAdj?.tarifClaimPerKg ?? '0',
+        tarifClaimPerRitase: {
+          ...(prevAdj?.tarifClaimPerRitase || {}),
+          ...(adj.tarifClaimPerRitase || {}),
+        },
+      };
+    }
+
+    // 4. Merge Foto Surat Jalan (Anti-Double)
+    let addedPhotos = 0;
+    const nextPhotosMap: Record<string, RitasePhoto[]> = { ...localPhotosMap };
+    if (incomingPhotos && typeof incomingPhotos === 'object') {
+      for (const [rawRitId, photoList] of Object.entries(incomingPhotos)) {
+        if (!Array.isArray(photoList) || photoList.length === 0) continue;
+        const targetRitId = ritaseIdRemap.get(rawRitId) || rawRitId;
+        const existingList = [...(nextPhotosMap[targetRitId] || [])];
+        const existingIds = new Set(existingList.map((p) => p.id));
+        const existingSigs = new Set(existingList.map((p) => buildPhotoSignature(p)));
+
+        for (const rawPhoto of photoList) {
+          if (!rawPhoto || typeof rawPhoto.dataUrl !== 'string' || !rawPhoto.dataUrl) continue;
+          const cleanPhoto: RitasePhoto = {
+            id: sanitizeId(rawPhoto.id, 'sj'),
+            ritaseId: targetRitId,
+            category: normalizePhotoCategory(rawPhoto.category),
+            dataUrl: rawPhoto.dataUrl,
+            fileName: clampStr(rawPhoto.fileName, 180, 'surat-jalan.jpg'),
+            caption: rawPhoto.caption ? clampStr(rawPhoto.caption, 200) : undefined,
+            createdAt: clampStr(rawPhoto.createdAt, 32, getTodayIso()),
+          };
+          const sig = buildPhotoSignature(cleanPhoto);
+          if (existingIds.has(cleanPhoto.id) || existingSigs.has(sig)) {
+            continue;
+          }
+          existingIds.add(cleanPhoto.id);
+          existingSigs.add(sig);
+          existingList.push(cleanPhoto);
+          addedPhotos += 1;
+        }
+
+        if (existingList.length > 0) {
+          nextPhotosMap[targetRitId] = existingList;
+        }
+      }
+    }
+
+    const syncedRitase = nextRitase.map((r) => {
+      const list = nextPhotosMap[r.id];
+      if (!list) return r;
+      const counts = countPhotosByCategory(list);
+      return {
+        ...r,
+        sjPhotoCount: counts.total,
+        sjMuatPhotoCount: counts.muat,
+        sjBongkarPhotoCount: counts.bongkar,
+      };
+    });
+
+    setDb({
+      vendors: nextVendors,
+      ritase: syncedRitase,
+      notaAdjustments: nextAdj,
+    });
+    setLocalPhotosMap(nextPhotosMap);
+
+    return {
+      addedVendors,
+      updatedVendors,
+      addedRitase,
+      updatedRitase,
+      addedPhotos,
+    };
+  };
+
+  const restoreDatabase = (
+    nextDb: BrokerDatabase,
+    nextPhotos?: Record<string, RitasePhoto[]>
+  ) => {
     const normalizedVendors = (nextDb.vendors || []).map((v) => ({
       ...v,
       id: sanitizeId(v.id, 'vnd'),
@@ -1192,50 +777,40 @@ export function useTransportStore() {
     );
     const normalizedAdj = nextDb.notaAdjustments || {};
 
-    if (user) {
-      const uid = user.uid;
-      void (async () => {
-        setSyncStatus('syncing');
-        try {
-          // Hapus data cloud sebelumnya lalu tulis data restore
-          for (const colName of ['ritasePhotos', 'ritase', 'vendors', 'notaAdjustments']) {
-            const snap = await getDocs(
-              query(collection(firestoreDb, `users/${uid}/${colName}`), where('ownerId', '==', uid))
-            );
-            for (const d of snap.docs) {
-              await deleteDoc(d.ref);
-            }
-          }
-          for (const v of normalizedVendors) {
-            await setDoc(
-              doc(firestoreDb, `users/${uid}/vendors`, v.id),
-              buildVendorFirestorePayload(v, uid, true)
-            );
-          }
-          for (const r of normalizedRitase) {
-            await setDoc(
-              doc(firestoreDb, `users/${uid}/ritase`, r.id),
-              buildRitaseFirestorePayload(r, uid, true)
-            );
-          }
-          for (const [key, adj] of Object.entries(normalizedAdj)) {
-            const safeKey = sanitizeId(key, 'adj');
-            await setDoc(doc(firestoreDb, `users/${uid}/notaAdjustments`, safeKey), {
-              id: safeKey,
-              ownerId: uid,
-              biayaKartuGto: clampStr(adj.biayaKartuGto ?? '0', 32, '0'),
-              tarifClaimPerKg: clampStr(adj.tarifClaimPerKg ?? '0', 32, '0'),
-              tarifClaimPerRitase: adj.tarifClaimPerRitase || {},
-              serverCreatedAt: serverTimestamp(),
-              serverUpdatedAt: serverTimestamp(),
-            });
-          }
-          setSyncStatus('synced');
-        } catch (err) {
-          setSyncStatus('error');
-          handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
-        }
-      })();
+    if (nextPhotos && typeof nextPhotos === 'object') {
+      const cleanPhotos: Record<string, RitasePhoto[]> = {};
+      for (const [ritId, list] of Object.entries(nextPhotos)) {
+        if (!Array.isArray(list) || list.length === 0) continue;
+        const cleanRitId = sanitizeId(ritId, 'rit');
+        cleanPhotos[cleanRitId] = list
+          .filter((p) => p && typeof p.dataUrl === 'string' && p.dataUrl)
+          .map((p) => ({
+            id: sanitizeId(p.id, 'sj'),
+            ritaseId: cleanRitId,
+            category: normalizePhotoCategory(p.category),
+            dataUrl: p.dataUrl,
+            fileName: clampStr(p.fileName, 180, 'surat-jalan.jpg'),
+            caption: p.caption ? clampStr(p.caption, 200) : undefined,
+            createdAt: clampStr(p.createdAt, 32, getTodayIso()),
+          }));
+      }
+      setLocalPhotosMap(cleanPhotos);
+      const ritaseWithCounts = normalizedRitase.map((r) => {
+        const list = cleanPhotos[r.id];
+        if (!list) return r;
+        const counts = countPhotosByCategory(list);
+        return {
+          ...r,
+          sjPhotoCount: counts.total,
+          sjMuatPhotoCount: counts.muat,
+          sjBongkarPhotoCount: counts.bongkar,
+        };
+      });
+      setDb({
+        vendors: normalizedVendors,
+        ritase: ritaseWithCounts,
+        notaAdjustments: normalizedAdj,
+      });
       return;
     }
 
@@ -1247,28 +822,6 @@ export function useTransportStore() {
   };
 
   const clearAllData = () => {
-    if (user) {
-      const uid = user.uid;
-      void (async () => {
-        setSyncStatus('syncing');
-        try {
-          for (const colName of ['ritasePhotos', 'ritase', 'vendors', 'notaAdjustments']) {
-            const snap = await getDocs(
-              query(collection(firestoreDb, `users/${uid}/${colName}`), where('ownerId', '==', uid))
-            );
-            for (const d of snap.docs) {
-              await deleteDoc(d.ref);
-            }
-          }
-          setSyncStatus('synced');
-        } catch (err) {
-          setSyncStatus('error');
-          handleFirestoreError(err, OperationType.DELETE, `users/${uid}`);
-        }
-      })();
-      return;
-    }
-
     setDb({
       vendors: [],
       ritase: [],
@@ -1278,22 +831,14 @@ export function useTransportStore() {
   };
 
   const resetSampleData = () => {
+    setLocalPhotosMap({});
     restoreDatabase(SEED_BROKER_DATA);
   };
 
   return {
     db,
+    localPhotosMap,
     appSettings,
-    user,
-    authLoading,
-    syncStatus,
-    syncError,
-    cloudEmptyWithLocalData,
-    signInWithGoogle,
-    signOutGoogle,
-    retrySync,
-    clearSyncError,
-    uploadLocalToCloud,
     updateAppSettings,
     loadPhotosForRitase,
     addRitasePhotos,
@@ -1312,6 +857,7 @@ export function useTransportStore() {
     markMultipleRitaseLunas,
     markMultiplePusatPaid,
     updateNotaAdjustment,
+    mergeDatabase,
     restoreDatabase,
     clearAllData,
     resetSampleData,

@@ -29,6 +29,8 @@ export interface Vendor {
   createdAt: string;
 }
 
+export type SjPhotoCategory = 'muat' | 'bongkar';
+
 export interface Ritase {
   id: string;
   tanggalMuat: string; // YYYY-MM-DD
@@ -49,7 +51,9 @@ export interface Ritase {
   biayaKartuGto?: number; // Potongan registrasi / isi kartu GTO yang ditagihkan ke vendor (Rp)
   toleransiSusutPersen?: number; // Batas toleransi susut pabrik (%) - default 0.3
   hargaClaimSusutPerKg?: number; // Harga barang per Kg untuk claim susut bila melebihi toleransi (Rp)
-  sjPhotoCount?: number; // Jumlah foto Surat Jalan terlampir
+  sjPhotoCount?: number; // Jumlah total foto Surat Jalan terlampir
+  sjMuatPhotoCount?: number; // Jumlah foto SJ Muat terlampir
+  sjBongkarPhotoCount?: number; // Jumlah foto SJ Bongkar terlampir
   docStatus: DocStatus;
   vendorPaymentStatus: VendorPaymentStatus;
   pusatPaymentStatus: PusatPaymentStatus;
@@ -61,6 +65,7 @@ export interface Ritase {
 export interface RitasePhoto {
   id: string;
   ritaseId: string;
+  category?: SjPhotoCategory; // 'muat' | 'bongkar' (opsional)
   dataUrl: string;
   fileName: string;
   caption?: string;

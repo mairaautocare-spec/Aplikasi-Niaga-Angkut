@@ -1,9 +1,22 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Camera, Plus, Save, Sparkles } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Camera,
+  ImagePlus,
+  PackageCheck,
+  Plus,
+  Save,
+  Sparkles,
+  Truck,
+  X,
+} from 'lucide-react';
 import {
   DocStatus,
   PusatPaymentStatus,
   Ritase,
+  RitasePhoto,
+  SjPhotoCategory,
   SumberUangJalan,
   UjPusatMode,
   Vendor,
@@ -22,6 +35,12 @@ interface TambahRitaseViewProps {
   editingRitase: Ritase | null;
   onAddRitase: (payload: Omit<Ritase, 'id' | 'createdAt' | 'updatedAt'>) => Ritase | void;
   onUpdateRitase: (id: string, payload: Omit<Ritase, 'id' | 'createdAt' | 'updatedAt'>) => void;
+  onAddRitasePhotos?: (
+    ritaseId: string,
+    files: File[],
+    category: SjPhotoCategory,
+    caption?: string
+  ) => Promise<RitasePhoto[]>;
   onOpenSjPhotos?: (r: Ritase) => void;
   onCancelEdit: () => void;
   onGoToDaftar: () => void;
@@ -96,12 +115,19 @@ function createInitialFormState(defaultVendorId: string): RitaseFormState {
   };
 }
 
+interface PendingSjFile {
+  id: string;
+  file: File;
+  previewUrl: string;
+}
+
 export function TambahRitaseView({
   vendors,
   ritase,
   editingRitase,
   onAddRitase,
   onUpdateRitase,
+  onAddRitasePhotos,
   onOpenSjPhotos,
   onCancelEdit,
   onGoToDaftar,
@@ -111,6 +137,59 @@ export function TambahRitaseView({
   const [form, setForm] = useState<RitaseFormState>(() =>
     createInitialFormState(vendors[0]?.id || '')
   );
+  const [pendingMuatFiles, setPendingMuatFiles] = useState<PendingSjFile[]>([]);
+  const [pendingBongkarFiles, setPendingBongkarFiles] = useState<PendingSjFile[]>([]);
+  const [savingWithPhotos, setSavingWithPhotos] = useState(false);
+
+  const camMuatRef = useRef<HTMLInputElement>(null);
+  const galMuatRef = useRef<HTMLInputElement>(null);
+  const camBongkarRef = useRef<HTMLInputElement>(null);
+  const galBongkarRef = useRef<HTMLInputElement>(null);
+
+  const clearPendingPhotos = () => {
+    setPendingMuatFiles((prev) => {
+      prev.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+      return [];
+    });
+    setPendingBongkarFiles((prev) => {
+      prev.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+      return [];
+    });
+  };
+
+  const handlePickPendingFiles = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    category: SjPhotoCategory
+  ) => {
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    const entries: PendingSjFile[] = files.map((file, idx) => ({
+      id: `${category}-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+      file,
+      previewUrl: URL.createObjectURL(file),
+    }));
+
+    if (category === 'muat') {
+      setPendingMuatFiles((prev) => [...prev, ...entries]);
+    } else {
+      setPendingBongkarFiles((prev) => [...prev, ...entries]);
+    }
+  };
+
+  const removePendingFile = (category: SjPhotoCategory, id: string) => {
+    const updater = (prev: PendingSjFile[]) => {
+      const target = prev.find((item) => item.id === id);
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((item) => item.id !== id);
+    };
+    if (category === 'muat') {
+      setPendingMuatFiles(updater);
+    } else {
+      setPendingBongkarFiles(updater);
+    }
+  };
 
   useEffect(() => {
     if (editingRitase) {
@@ -336,7 +415,8 @@ export function TambahRitaseView({
     }));
   };
 
-  const submitRitase = (openPhotosAfter: boolean) => {
+  const submitRitase = async (openPhotosAfter: boolean) => {
+    if (savingWithPhotos) return;
     if (!form.vendorId) {
       onNotify('Silakan tambahkan Vendor terlebih dahulu di menu Master Data Vendor.');
       return;
@@ -393,19 +473,44 @@ export function TambahRitaseView({
       } else {
         onGoToDaftar();
       }
-    } else {
-      const created = onAddRitase(payload);
-      onNotify(`Ritase baru ${payload.nopol} (${payload.jenisMuatan}) berhasil disimpan.`);
-      setForm(createInitialFormState(form.vendorId));
-      if (openPhotosAfter && created && onOpenSjPhotos) {
-        onOpenSjPhotos(created);
+      return;
+    }
+
+    const created = onAddRitase(payload);
+    const muatToUpload = pendingMuatFiles.map((p) => p.file);
+    const bongkarToUpload = pendingBongkarFiles.map((p) => p.file);
+
+    if (created && onAddRitasePhotos && (muatToUpload.length > 0 || bongkarToUpload.length > 0)) {
+      setSavingWithPhotos(true);
+      try {
+        if (muatToUpload.length > 0) {
+          await onAddRitasePhotos(created.id, muatToUpload, 'muat');
+        }
+        if (bongkarToUpload.length > 0) {
+          await onAddRitasePhotos(created.id, bongkarToUpload, 'bongkar');
+        }
+        onNotify(
+          `Ritase ${payload.nopol} & foto SJ (${muatToUpload.length} Muat, ${bongkarToUpload.length} Bongkar) berhasil disimpan.`
+        );
+      } catch {
+        onNotify(`Ritase ${payload.nopol} disimpan, namun sebagian foto SJ gagal diproses.`);
+      } finally {
+        setSavingWithPhotos(false);
       }
+    } else {
+      onNotify(`Ritase baru ${payload.nopol} (${payload.jenisMuatan}) berhasil disimpan.`);
+    }
+
+    clearPendingPhotos();
+    setForm(createInitialFormState(form.vendorId));
+    if (openPhotosAfter && created && onOpenSjPhotos) {
+      onOpenSjPhotos(created);
     }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    submitRitase(false);
+    void submitRitase(false);
   };
 
   const priceWarning =
@@ -1146,6 +1251,197 @@ export function TambahRitaseView({
           </div>
         </div>
 
+        {/* Lampiran Foto SJ Muat & SJ Bongkar (Opsional) */}
+        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3">
+          <input
+            ref={camMuatRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={(e) => handlePickPendingFiles(e, 'muat')}
+            className="hidden"
+          />
+          <input
+            ref={galMuatRef}
+            type="file"
+            accept="image/*"
+            multiple
+            onChange={(e) => handlePickPendingFiles(e, 'muat')}
+            className="hidden"
+          />
+          <input
+            ref={camBongkarRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={(e) => handlePickPendingFiles(e, 'bongkar')}
+            className="hidden"
+          />
+          <input
+            ref={galBongkarRef}
+            type="file"
+            accept="image/*"
+            multiple
+            onChange={(e) => handlePickPendingFiles(e, 'bongkar')}
+            className="hidden"
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold text-slate-200">
+                Foto Surat Jalan Muat &amp; Bongkar{' '}
+                <span className="font-normal text-slate-400">(Opsional — boleh dikosongkan)</span>
+              </div>
+              <p className="mt-0.5 text-[11px] text-slate-400">
+                Bisa diisi sebagian (SJ Muat dulu saat berangkat, SJ Bongkar menyusul setelah bongkar) atau tidak diisi sama sekali.
+              </p>
+            </div>
+          </div>
+
+          {editingRitase ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-900/70 px-3.5 py-2.5 text-xs">
+              <div className="text-slate-300">
+                Terlampir saat ini:{' '}
+                <span className="font-mono font-semibold text-blue-300">
+                  SJ Muat ({editingRitase.sjMuatPhotoCount || 0})
+                </span>{' '}
+                ·{' '}
+                <span className="font-mono font-semibold text-emerald-300">
+                  SJ Bongkar ({editingRitase.sjBongkarPhotoCount || 0})
+                </span>
+                {(editingRitase.sjPhotoCount || 0) >
+                  (editingRitase.sjMuatPhotoCount || 0) + (editingRitase.sjBongkarPhotoCount || 0) && (
+                  <span className="ml-1.5 text-slate-400">
+                    (Total {editingRitase.sjPhotoCount} foto)
+                  </span>
+                )}
+              </div>
+              {onOpenSjPhotos && (
+                <button
+                  type="button"
+                  onClick={() => onOpenSjPhotos(editingRitase)}
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-blue-700 bg-blue-950/70 px-3 py-1 text-xs font-semibold text-blue-200 hover:bg-blue-900/60"
+                >
+                  <Camera className="h-3.5 w-3.5" />
+                  Kelola Foto SJ Muat / Bongkar
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {/* Foto SJ Muat */}
+              <div className="rounded-lg border border-blue-900/50 bg-slate-900/70 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-200">
+                    <Truck className="h-3.5 w-3.5 text-blue-400" />
+                    Foto SJ Muat (Opsional)
+                  </span>
+                  <span className="font-mono text-[11px] text-slate-400">
+                    {pendingMuatFiles.length} dipilih
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => camMuatRef.current?.click()}
+                    className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg bg-blue-600/90 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-500"
+                  >
+                    <Camera className="h-3.5 w-3.5" />
+                    Kamera
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => galMuatRef.current?.click()}
+                    className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+                  >
+                    <ImagePlus className="h-3.5 w-3.5 text-blue-400" />
+                    Galeri / File
+                  </button>
+                </div>
+                {pendingMuatFiles.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {pendingMuatFiles.map((item) => (
+                      <div
+                        key={item.id}
+                        className="relative h-14 w-14 overflow-hidden rounded-lg border border-slate-700 bg-slate-950"
+                      >
+                        <img
+                          src={item.previewUrl}
+                          alt={item.file.name}
+                          className="h-full w-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removePendingFile('muat', item.id)}
+                          aria-label="Hapus foto SJ Muat terpilih"
+                          className="absolute right-0.5 top-0.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-black/80 text-white hover:bg-rose-600"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Foto SJ Bongkar */}
+              <div className="rounded-lg border border-emerald-900/50 bg-slate-900/70 p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-200">
+                    <PackageCheck className="h-3.5 w-3.5 text-emerald-400" />
+                    Foto SJ Bongkar (Opsional)
+                  </span>
+                  <span className="font-mono text-[11px] text-slate-400">
+                    {pendingBongkarFiles.length} dipilih
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => camBongkarRef.current?.click()}
+                    className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg bg-emerald-700/90 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600"
+                  >
+                    <Camera className="h-3.5 w-3.5" />
+                    Kamera
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => galBongkarRef.current?.click()}
+                    className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+                  >
+                    <ImagePlus className="h-3.5 w-3.5 text-emerald-400" />
+                    Galeri / File
+                  </button>
+                </div>
+                {pendingBongkarFiles.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {pendingBongkarFiles.map((item) => (
+                      <div
+                        key={item.id}
+                        className="relative h-14 w-14 overflow-hidden rounded-lg border border-slate-700 bg-slate-950"
+                      >
+                        <img
+                          src={item.previewUrl}
+                          alt={item.file.name}
+                          className="h-full w-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removePendingFile('bongkar', item.id)}
+                          aria-label="Hapus foto SJ Bongkar terpilih"
+                          className="absolute right-0.5 top-0.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-black/80 text-white hover:bg-rose-600"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-800 pt-4">
           {editingRitase ? (
             <>
@@ -1173,7 +1469,10 @@ export function TambahRitaseView({
           ) : (
             <button
               type="button"
-              onClick={() => setForm(createInitialFormState(vendors[0]?.id || ''))}
+              onClick={() => {
+                clearPendingPhotos();
+                setForm(createInitialFormState(vendors[0]?.id || ''));
+              }}
               className="inline-flex min-h-[42px] items-center justify-center rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800"
             >
               Reset Form
@@ -1183,8 +1482,11 @@ export function TambahRitaseView({
           {!editingRitase && onOpenSjPhotos && (
             <button
               type="button"
-              onClick={() => submitRitase(true)}
-              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg border border-emerald-700 bg-emerald-950/70 px-4 py-2 text-sm font-semibold text-emerald-200 transition-colors hover:bg-emerald-900/60"
+              disabled={savingWithPhotos}
+              onClick={() => {
+                void submitRitase(true);
+              }}
+              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg border border-emerald-700 bg-emerald-950/70 px-4 py-2 text-sm font-semibold text-emerald-200 transition-colors hover:bg-emerald-900/60 disabled:opacity-50"
             >
               <Camera className="h-4 w-4" />
               Simpan &amp; Foto SJ
@@ -1193,10 +1495,15 @@ export function TambahRitaseView({
 
           <button
             type="submit"
-            className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            disabled={savingWithPhotos}
+            className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-50"
           >
             {editingRitase ? <Save className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-            {editingRitase ? 'Simpan Perubahan Ritase' : 'Simpan Data Ritase'}
+            {savingWithPhotos
+              ? 'Menyimpan...'
+              : editingRitase
+              ? 'Simpan Perubahan Ritase'
+              : 'Simpan Data Ritase'}
           </button>
         </div>
       </form>

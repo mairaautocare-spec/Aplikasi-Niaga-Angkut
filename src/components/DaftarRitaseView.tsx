@@ -496,20 +496,31 @@ export function DaftarRitaseView({
                               {isPusatPaid ? 'Tagihan: Sudah Bayar' : 'Tagihan: Belum Bayar'}
                             </button>
 
-                            <button
-                              type="button"
-                              onClick={() => onOpenSjPhotos(r)}
-                              className={`inline-flex min-h-[30px] items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                                (r.sjPhotoCount || 0) > 0
-                                  ? 'border-blue-700 bg-blue-950/80 text-blue-300 hover:bg-blue-900/70'
-                                  : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-blue-500 hover:bg-slate-800 hover:text-white'
-                              }`}
-                            >
-                              <Camera className="h-3.5 w-3.5 shrink-0" />
-                              {(r.sjPhotoCount || 0) > 0
-                                ? `Foto SJ (${r.sjPhotoCount})`
-                                : 'Foto SJ'}
-                            </button>
+                            {(() => {
+                              const totalPhotos = r.sjPhotoCount || 0;
+                              const muatCount = r.sjMuatPhotoCount || 0;
+                              const bongkarCount = r.sjBongkarPhotoCount || 0;
+                              const label =
+                                totalPhotos === 0
+                                  ? 'Foto SJ'
+                                  : muatCount > 0 || bongkarCount > 0
+                                  ? `Foto SJ (M:${muatCount} · B:${bongkarCount})`
+                                  : `Foto SJ (${totalPhotos})`;
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenSjPhotos(r)}
+                                  className={`inline-flex min-h-[30px] items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                                    totalPhotos > 0
+                                      ? 'border-blue-700 bg-blue-950/80 text-blue-300 hover:bg-blue-900/70'
+                                      : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-blue-500 hover:bg-slate-800 hover:text-white'
+                                  }`}
+                                >
+                                  <Camera className="h-3.5 w-3.5 shrink-0" />
+                                  {label}
+                                </button>
+                              );
+                            })()}
                           </div>
                         </td>
 
@@ -723,18 +734,31 @@ export function DaftarRitaseView({
                         {isPusatPaid ? 'Tagihan: Sudah Bayar' : 'Tagihan: Belum Bayar'}
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => onOpenSjPhotos(r)}
-                        className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                          (r.sjPhotoCount || 0) > 0
-                            ? 'border-blue-700 bg-blue-950 text-blue-300'
-                            : 'border-slate-700 bg-slate-950 text-slate-200 hover:border-blue-500'
-                        }`}
-                      >
-                        <Camera className="h-3.5 w-3.5 shrink-0" />
-                        {(r.sjPhotoCount || 0) > 0 ? `Foto SJ (${r.sjPhotoCount})` : 'Foto SJ'}
-                      </button>
+                      {(() => {
+                        const totalPhotos = r.sjPhotoCount || 0;
+                        const muatCount = r.sjMuatPhotoCount || 0;
+                        const bongkarCount = r.sjBongkarPhotoCount || 0;
+                        const label =
+                          totalPhotos === 0
+                            ? 'Foto SJ'
+                            : muatCount > 0 || bongkarCount > 0
+                            ? `Foto SJ (M:${muatCount} · B:${bongkarCount})`
+                            : `Foto SJ (${totalPhotos})`;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => onOpenSjPhotos(r)}
+                            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                              totalPhotos > 0
+                                ? 'border-blue-700 bg-blue-950 text-blue-300'
+                                : 'border-slate-700 bg-slate-950 text-slate-200 hover:border-blue-500'
+                            }`}
+                          >
+                            <Camera className="h-3.5 w-3.5 shrink-0" />
+                            {label}
+                          </button>
+                        );
+                      })()}
                     </div>
                   </div>
                 );

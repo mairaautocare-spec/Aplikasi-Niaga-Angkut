@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   AlertCircle,
   ArrowRight,
@@ -21,6 +22,7 @@ import {
 import { AppSettings, DashboardSubMenu, NotaAdjustment, Ritase, Vendor } from '../types/transport';
 import { DashboardAnalitikView } from './DashboardAnalitikView';
 import { exportTagihanPusatExcel } from '../utils/excelExport';
+import { exportTagihanKlienPdf } from '../utils/pdfExport';
 import {
   computeRitaseMetrics,
   formatBulanLabel,
@@ -85,12 +87,14 @@ export function DashboardTab({
   const [showVendorColumn, setShowVendorColumn] = useState<boolean>(false);
   const [copiedPusatWa, setCopiedPusatWa] = useState(false);
   const [exportingPusatExcel, setExportingPusatExcel] = useState(false);
+  const [exportingPusatPdf, setExportingPusatPdf] = useState(false);
   const [printers, setPrinters] = useState<DesktopPrinter[]>([]);
   const [selectedPrinter, setSelectedPrinter] = useState<string>(
     appSettings?.preferredPrinter || ''
   );
 
   const isDesktop = isElectronDesktop();
+  const isNativeAndroid = Capacitor.isNativePlatform();
 
   const refreshPrinters = async () => {
     if (!isDesktop) return;
@@ -433,6 +437,44 @@ export function DashboardTab({
       onNotify('Gagal mengekspor Excel tagihan angkutan.');
     } finally {
       setExportingPusatExcel(false);
+    }
+  };
+
+  const handleExportPusatPdf = async () => {
+    if (pusatBillingItems.length === 0 || exportingPusatPdf) return;
+    setExportingPusatPdf(true);
+    try {
+      const scopeLabel =
+        pusatVendorFilter === 'all'
+          ? 'Semua Armada'
+          : vendorMap.get(pusatVendorFilter)?.name || 'Armada Terpilih';
+      const res = await exportTagihanKlienPdf({
+        clientName: clientName.trim() || 'Pimpinan / Bagian Keuangan',
+        companyName: companyName.trim() || 'Smart Transportir',
+        armadaLabel: scopeLabel,
+        periodeLabel: pusatPeriodeLabel,
+        showVendorColumn,
+        vendorMap,
+        items: pusatBillingItems,
+        totalTonase: pusatBillingTotals.totalTonase,
+        totalTagihanBrutoPusat: pusatBillingTotals.totalTagihanBrutoPusat,
+        totalPotonganUjPusat: pusatBillingTotals.totalPotonganUjPusat,
+        totalTagihanPusat: pusatBillingTotals.totalTagihanPusat,
+      });
+
+      if (res.sharedOnNative) {
+        onNotify(
+          res.savedDocumentsPath
+            ? `PDF tersimpan di ${res.savedDocumentsPath} & siap dibagikan/dicetak.`
+            : `File PDF ${res.fileName} siap disimpan atau dibagikan.`
+        );
+      } else {
+        onNotify(`File PDF ${res.fileName} berhasil diunduh.`);
+      }
+    } catch {
+      onNotify('Gagal membuat file PDF tagihan angkutan.');
+    } finally {
+      setExportingPusatPdf(false);
     }
   };
 
@@ -1145,15 +1187,33 @@ export function DashboardTab({
                     </button>
                   </>
                 ) : (
-                  <button
-                    type="button"
-                    disabled={pusatBillingItems.length === 0}
-                    onClick={() => printCurrentPage({ onNotify })}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-45 whitespace-nowrap"
-                  >
-                    <Printer className="h-3.5 w-3.5" />
-                    Cetak / Print Tagihan
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      disabled={pusatBillingItems.length === 0 || exportingPusatPdf}
+                      onClick={handleExportPusatPdf}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-45 whitespace-nowrap"
+                    >
+                      <FileDown className="h-3.5 w-3.5" />
+                      {exportingPusatPdf
+                        ? 'Menyiapkan PDF...'
+                        : isNativeAndroid
+                        ? 'Simpan / Cetak PDF'
+                        : 'Simpan PDF'}
+                    </button>
+
+                    {!isNativeAndroid && (
+                      <button
+                        type="button"
+                        disabled={pusatBillingItems.length === 0}
+                        onClick={() => printCurrentPage({ onNotify })}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-45 whitespace-nowrap"
+                      >
+                        <Printer className="h-3.5 w-3.5" />
+                        Cetak / Print Tagihan
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             </div>

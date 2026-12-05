@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   Check,
   CheckCircle2,
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react';
 import { NotaAdjustment, Ritase, Vendor } from '../types/transport';
 import { exportNotaVendorExcel } from '../utils/excelExport';
+import { exportNotaVendorPdf } from '../utils/pdfExport';
 import {
   computeRitaseMetrics,
   formatRibuan,
@@ -66,11 +68,13 @@ export function NotaVendorTab({
 
   const [copiedWa, setCopiedWa] = useState(false);
   const [exportingExcel, setExportingExcel] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [confirmLunasOpen, setConfirmLunasOpen] = useState(false);
   const [printers, setPrinters] = useState<DesktopPrinter[]>([]);
   const [selectedPrinter, setSelectedPrinter] = useState<string>(preferredPrinter || '');
 
   const isDesktop = isElectronDesktop();
+  const isNativeAndroid = Capacitor.isNativePlatform();
 
   const refreshPrinters = async () => {
     if (!isDesktop) return;
@@ -422,6 +426,69 @@ export function NotaVendorTab({
     }
   };
 
+  const handleExportPdf = async () => {
+    if (filteredItems.length === 0 || exportingPdf) return;
+    setExportingPdf(true);
+    try {
+      const vendorLabel = isAllVendors
+        ? 'Semua Vendor (Rekap Gabungan)'
+        : selectedVendor?.name || '-';
+      const paymentLabel = isAllVendors
+        ? 'Sesuai rekening masing-masing vendor pada Master Data'
+        : selectedVendor?.paymentInfo || '-';
+      const periodeLabel =
+        dateFrom || dateTo
+          ? `${dateFrom ? formatTanggalPendek(dateFrom) : 'Awal'} s/d ${
+              dateTo ? formatTanggalPendek(dateTo) : 'Sekarang'
+            }`
+          : 'Semua Tanggal';
+      const statusLabel =
+        statusFilter === 'unpaid'
+          ? 'Belum Lunas'
+          : statusFilter === 'paid'
+          ? 'Arsip Lunas'
+          : 'Semua Data';
+
+      const res = await exportNotaVendorPdf({
+        vendorName: vendorLabel,
+        paymentInfo: paymentLabel,
+        periodeLabel,
+        statusLabel,
+        isAllVendors,
+        vendorMap,
+        items: filteredItems,
+        claimItems: totals.claimItems,
+        totalTonase: totals.totalTonase,
+        totalJumlahOngkos: totals.totalJumlahOngkos,
+        totalUangJalan: totals.totalUangJalan,
+        gtoVal: totals.gtoVal,
+        gtoItems: totals.gtoItems.map((g) => ({
+          nopol: g.r.nopol,
+          tanggalMuat: g.r.tanggalMuat,
+          biayaKartuGto: g.biayaKartuGto,
+        })),
+        adaClaim: totals.adaClaim,
+        claimCount: totals.claimItems.length,
+        totalClaimSusutRp: totals.totalClaimSusutRp,
+        kekuranganPembayaran: totals.kekuranganPembayaran,
+      });
+
+      if (res.sharedOnNative) {
+        onNotify(
+          res.savedDocumentsPath
+            ? `PDF tersimpan di ${res.savedDocumentsPath} & siap dibagikan/dicetak.`
+            : `File PDF ${res.fileName} siap disimpan atau dibagikan.`
+        );
+      } else {
+        onNotify(`File PDF ${res.fileName} berhasil diunduh.`);
+      }
+    } catch {
+      onNotify('Gagal membuat file PDF. Silakan coba lagi.');
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
   const colSpanCount = isAllVendors ? 8 : 7;
 
   return (
@@ -751,7 +818,7 @@ export function NotaVendorTab({
               {exportingExcel ? 'Menyiapkan Excel...' : 'Cetak / Download Excel (.xlsx)'}
             </button>
 
-            {isDesktop && (
+            {isDesktop ? (
               <>
                 <div className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1">
                   <select
@@ -819,24 +886,56 @@ export function NotaVendorTab({
                   <FileDown className="h-4 w-4" />
                   Simpan PDF
                 </button>
+
+                <button
+                  type="button"
+                  disabled={filteredItems.length === 0}
+                  onClick={() =>
+                    void printCurrentPage({
+                      deviceName: selectedPrinter || undefined,
+                      silent: false,
+                      onNotify,
+                    })
+                  }
+                  className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+                >
+                  <Printer className="h-4 w-4" />
+                  Print (Dialog)
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={filteredItems.length === 0 || exportingPdf}
+                  onClick={handleExportPdf}
+                  className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+                >
+                  <FileDown className="h-4 w-4" />
+                  {exportingPdf
+                    ? 'Menyiapkan PDF...'
+                    : isNativeAndroid
+                    ? 'Simpan / Cetak PDF'
+                    : 'Simpan PDF'}
+                </button>
+
+                {!isNativeAndroid && (
+                  <button
+                    type="button"
+                    disabled={filteredItems.length === 0}
+                    onClick={() =>
+                      void printCurrentPage({
+                        onNotify,
+                      })
+                    }
+                    className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+                  >
+                    <Printer className="h-4 w-4" />
+                    Cetak / Print
+                  </button>
+                )}
               </>
             )}
-
-            <button
-              type="button"
-              disabled={filteredItems.length === 0}
-              onClick={() =>
-                void printCurrentPage({
-                  deviceName: selectedPrinter || undefined,
-                  silent: false,
-                  onNotify,
-                })
-              }
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
-            >
-              <Printer className="h-4 w-4" />
-              {isDesktop ? 'Print (Dialog)' : 'Cetak / Print'}
-            </button>
           </div>
         </div>
       </div>

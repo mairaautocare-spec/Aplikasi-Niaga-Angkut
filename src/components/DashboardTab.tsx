@@ -295,7 +295,7 @@ export function DashboardTab({
     [vendorSummaries]
   );
 
-  const { pusatBillingItems, pusatPendingBongkarCount } = useMemo(() => {
+  const { pusatBillingItems, pusatPendingBongkarCount, pusatPendingSjCount } = useMemo(() => {
     const matched = filteredRitase.filter((r) => {
       if (pusatVendorFilter !== 'all' && r.vendorId !== pusatVendorFilter) return false;
       if (pusatDateFrom && r.tanggalMuat < pusatDateFrom) return false;
@@ -307,13 +307,15 @@ export function DashboardTab({
       return true;
     });
 
-    const ready = matched
-      .filter((r) => computeRitaseMetrics(r).isSelesaiBongkar)
+    const selesaiBongkar = matched.filter((r) => computeRitaseMetrics(r).isSelesaiBongkar);
+    const ready = selesaiBongkar
+      .filter((r) => r.docStatus === 'SJ & Tiket Timbang Lengkap')
       .sort((a, b) => a.tanggalMuat.localeCompare(b.tanggalMuat));
 
     return {
       pusatBillingItems: ready,
-      pusatPendingBongkarCount: matched.length - ready.length,
+      pusatPendingBongkarCount: matched.length - selesaiBongkar.length,
+      pusatPendingSjCount: selesaiBongkar.length - ready.length,
     };
   }, [filteredRitase, pusatVendorFilter, pusatPayFilter, pusatDateFrom, pusatDateTo]);
 
@@ -1219,9 +1221,28 @@ export function DashboardTab({
             </div>
           </div>
 
-          {pusatPendingBongkarCount > 0 && (
-            <div className="no-print rounded-xl border border-amber-700/60 bg-amber-950/35 px-4 py-3 text-xs text-amber-200">
-              Ada <strong className="text-amber-100">{pusatPendingBongkarCount} ritase</strong> belum diisi Berat Bongkar, sehingga belum dimasukkan ke tagihan.
+          {(pusatPendingBongkarCount > 0 || pusatPendingSjCount > 0) && (
+            <div className="no-print space-y-2">
+              {pusatPendingBongkarCount > 0 && (
+                <div className="rounded-xl border border-amber-700/60 bg-amber-950/35 px-4 py-3 text-xs text-amber-200">
+                  Ada <strong className="text-amber-100">{pusatPendingBongkarCount} ritase</strong> belum diisi Berat Bongkar, sehingga belum dimasukkan ke tagihan.
+                </div>
+              )}
+              {pusatPendingSjCount > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-700/60 bg-amber-950/35 px-4 py-3 text-xs text-amber-200">
+                  <span>
+                    Ada <strong className="text-amber-100">{pusatPendingSjCount} ritase</strong> sudah bongkar tetapi Surat Jalan belum balik (belum lengkap), sehingga belum dimasukkan ke tagihan klien.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onGoToUnreturnedSj}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-amber-600/70 bg-amber-900/50 px-2.5 py-1 text-xs font-semibold text-amber-100 hover:bg-amber-800/60"
+                  >
+                    Cek SJ Belum Balik
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

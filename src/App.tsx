@@ -1162,6 +1162,10 @@ export default function App() {
                 }
                 onUpdateNotaAdjustment={updateNotaAdjustment}
                 onMarkMultipleLunas={markMultipleRitaseLunas}
+                onGoToUnreturnedSj={() => {
+                  setRitaseSjFilter('belum');
+                  navigateTo('daftar-ritase');
+                }}
                 onNotify={showToast}
               />
             )}

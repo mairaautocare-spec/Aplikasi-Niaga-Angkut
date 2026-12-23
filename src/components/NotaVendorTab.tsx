@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
+  ArrowRight,
   Check,
   CheckCircle2,
   Copy,
@@ -37,6 +38,7 @@ interface NotaVendorTabProps {
   onSelectPrinter?: (printerName: string) => void;
   onUpdateNotaAdjustment: (key: string, adj: NotaAdjustment) => void;
   onMarkMultipleLunas: (ids: string[]) => void;
+  onGoToUnreturnedSj?: () => void;
   onNotify: (message: string) => void;
 }
 
@@ -57,6 +59,7 @@ export function NotaVendorTab({
   onSelectPrinter,
   onUpdateNotaAdjustment,
   onMarkMultipleLunas,
+  onGoToUnreturnedSj,
   onNotify,
 }: NotaVendorTabProps) {
   const [vendorId, setVendorId] = useState<string>(
@@ -138,8 +141,10 @@ export function NotaVendorTab({
     [vendors, vendorId, isAllVendors]
   );
 
-  const { filteredItems, pendingBongkarCount } = useMemo(() => {
-    if (!vendorId) return { filteredItems: [], pendingBongkarCount: 0 };
+  const { filteredItems, pendingBongkarCount, pendingSjCount } = useMemo(() => {
+    if (!vendorId) {
+      return { filteredItems: [], pendingBongkarCount: 0, pendingSjCount: 0 };
+    }
     const matched = ritase.filter((r) => {
       if (!isAllVendors && r.vendorId !== vendorId) return false;
       if (dateFrom && r.tanggalMuat < dateFrom) return false;
@@ -149,13 +154,15 @@ export function NotaVendorTab({
       return true;
     });
 
-    const ready = matched
-      .filter((r) => computeRitaseMetrics(r).isSelesaiBongkar)
+    const selesaiBongkar = matched.filter((r) => computeRitaseMetrics(r).isSelesaiBongkar);
+    const ready = selesaiBongkar
+      .filter((r) => r.docStatus === 'SJ & Tiket Timbang Lengkap')
       .sort((a, b) => a.tanggalMuat.localeCompare(b.tanggalMuat));
 
     return {
       filteredItems: ready,
-      pendingBongkarCount: matched.length - ready.length,
+      pendingBongkarCount: matched.length - selesaiBongkar.length,
+      pendingSjCount: selesaiBongkar.length - ready.length,
     };
   }, [ritase, vendorId, isAllVendors, dateFrom, dateTo, statusFilter]);
 
@@ -763,11 +770,33 @@ export function NotaVendorTab({
           </div>
         </div>
 
-        {/* Info ritase dalam perjalanan (belum timbang bongkar) */}
-        {pendingBongkarCount > 0 && (
-          <div className="rounded-xl border border-amber-700/60 bg-amber-950/35 px-4 py-3 text-xs text-amber-200">
-            Ada <strong className="text-amber-100">{pendingBongkarCount} ritase</strong> sesuai filter ini yang{' '}
-            <strong className="text-amber-100">belum diisi Berat Bongkar</strong> (masih di jalan), sehingga belum dimasukkan ke rincian nota agar tagihan tidak salah hitung.
+        {/* Info ritase belum bongkar atau SJ belum balik */}
+        {(pendingBongkarCount > 0 || pendingSjCount > 0) && (
+          <div className="space-y-2">
+            {pendingBongkarCount > 0 && (
+              <div className="rounded-xl border border-amber-700/60 bg-amber-950/35 px-4 py-3 text-xs text-amber-200">
+                Ada <strong className="text-amber-100">{pendingBongkarCount} ritase</strong> sesuai filter ini yang{' '}
+                <strong className="text-amber-100">belum diisi Berat Bongkar</strong> (masih di jalan), sehingga belum dimasukkan ke rincian nota agar tagihan tidak salah hitung.
+              </div>
+            )}
+            {pendingSjCount > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-700/60 bg-amber-950/35 px-4 py-3 text-xs text-amber-200">
+                <span>
+                  Ada <strong className="text-amber-100">{pendingSjCount} ritase</strong> sudah bongkar tetapi{' '}
+                  <strong className="text-amber-100">Surat Jalan belum balik (belum lengkap)</strong>, sehingga belum dimasukkan ke nota/tagihan vendor.
+                </span>
+                {onGoToUnreturnedSj && (
+                  <button
+                    type="button"
+                    onClick={onGoToUnreturnedSj}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-amber-600/70 bg-amber-900/50 px-2.5 py-1 text-xs font-semibold text-amber-100 hover:bg-amber-800/60"
+                  >
+                    Cek SJ Belum Balik
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
 

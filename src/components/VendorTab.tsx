@@ -28,14 +28,34 @@ export function VendorTab({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const vendorStats = useMemo(() => {
-    const map = new Map<string, { total: number; unpaid: number; unpaidAmount: number }>();
+    const map = new Map<
+      string,
+      {
+        total: number;
+        unpaid: number;
+        unpaidAmount: number;
+        heldSj: number;
+        heldSjAmount: number;
+      }
+    >();
     for (const r of ritase) {
       const m = computeRitaseMetrics(r);
-      const curr = map.get(r.vendorId) || { total: 0, unpaid: 0, unpaidAmount: 0 };
+      const curr = map.get(r.vendorId) || {
+        total: 0,
+        unpaid: 0,
+        unpaidAmount: 0,
+        heldSj: 0,
+        heldSjAmount: 0,
+      };
       curr.total += 1;
-      if (r.vendorPaymentStatus === 'Belum Lunas') {
-        curr.unpaid += 1;
-        curr.unpaidAmount += m.sisaKewajibanVendor;
+      if (m.isSelesaiBongkar && r.vendorPaymentStatus === 'Belum Lunas') {
+        if (r.docStatus === 'SJ & Tiket Timbang Lengkap') {
+          curr.unpaid += 1;
+          curr.unpaidAmount += m.sisaKewajibanVendor;
+        } else {
+          curr.heldSj += 1;
+          curr.heldSjAmount += m.sisaKewajibanVendor;
+        }
       }
       map.set(r.vendorId, curr);
     }
@@ -224,6 +244,8 @@ export function VendorTab({
                   total: 0,
                   unpaid: 0,
                   unpaidAmount: 0,
+                  heldSj: 0,
+                  heldSjAmount: 0,
                 };
                 return (
                   <div key={vendor.id} className="p-5 transition-colors hover:bg-slate-800/40">
@@ -250,7 +272,7 @@ export function VendorTab({
                             ·
                           </span>
                           <span className="text-slate-400">
-                            Belum Lunas:{' '}
+                            Siap Tagih (SJ Lengkap):{' '}
                             <strong
                               className={
                                 stat.unpaid > 0 ? 'text-amber-400' : 'text-emerald-400'
@@ -259,6 +281,19 @@ export function VendorTab({
                               {stat.unpaid} ({formatRp(stat.unpaidAmount)})
                             </strong>
                           </span>
+                          {stat.heldSj > 0 && (
+                            <>
+                              <span aria-hidden="true" className="text-slate-700">
+                                ·
+                              </span>
+                              <span className="text-rose-300">
+                                Tertahan SJ Blm Balik:{' '}
+                                <strong>
+                                  {stat.heldSj} ({formatRp(stat.heldSjAmount)})
+                                </strong>
+                              </span>
+                            </>
+                          )}
                         </div>
                       </div>
 

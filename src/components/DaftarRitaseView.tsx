@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Camera,
   CheckCircle2,
+  Copy,
   FileCheck2,
   FileClock,
   FileSpreadsheet,
@@ -11,23 +13,26 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import { Ritase, Vendor } from '../types/transport';
+import { Client, Ritase, Vendor } from '../types/transport';
 import { exportDaftarRitaseExcel } from '../utils/excelExport';
 import {
   computeRitaseMetrics,
   formatRibuan,
   formatRp,
   formatTanggalPendek,
+  getDaysSince,
   isRitaseSelesaiPenuh,
 } from '../utils/formatters';
 
 interface DaftarRitaseViewProps {
   mode?: 'active' | 'completed';
   vendors: Vendor[];
+  clients?: Client[];
   ritase: Ritase[];
   initialSjFilter?: 'all' | 'belum' | 'lengkap';
   onGoToTambah: () => void;
   onEditRitase: (r: Ritase) => void;
+  onDuplicateRitase?: (r: Ritase) => void;
   onOpenSjPhotos: (r: Ritase) => void;
   onUpdateTimbangan: (id: string, beratMuatKg: number, beratBongkarKg: number) => void;
   onDeleteRitase: (id: string) => void;
@@ -40,10 +45,12 @@ interface DaftarRitaseViewProps {
 export function DaftarRitaseView({
   mode = 'active',
   vendors,
+  clients = [],
   ritase,
   initialSjFilter = 'all',
   onGoToTambah,
   onEditRitase,
+  onDuplicateRitase,
   onOpenSjPhotos,
   onUpdateTimbangan,
   onDeleteRitase,
@@ -80,6 +87,12 @@ export function DaftarRitaseView({
     for (const v of vendors) map.set(v.id, v);
     return map;
   }, [vendors]);
+
+  const clientMap = useMemo(() => {
+    const map = new Map<string, Client>();
+    for (const c of clients) map.set(c.id, c);
+    return map;
+  }, [clients]);
 
   const filteredRitase = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -298,9 +311,15 @@ export function DaftarRitaseView({
                   {filteredRitase.map((r) => {
                     const m = computeRitaseMetrics(r);
                     const vendorName = vendorMap.get(r.vendorId)?.name || 'Vendor Lainnya';
+                    const clientName = r.clientId ? clientMap.get(r.clientId)?.name : undefined;
                     const isLunas = r.vendorPaymentStatus === 'Lunas';
                     const isSjLengkap = r.docStatus === 'SJ & Tiket Timbang Lengkap';
                     const isPusatPaid = r.pusatPaymentStatus === 'Sudah Dibayar Pusat';
+                    const ageDays = getDaysSince(r.tanggalMuat);
+                    const sjLate = !isSjLengkap && ageDays >= 7;
+                    const sjCritical = !isSjLengkap && ageDays >= 14;
+                    const arLate = isSjLengkap && m.isSelesaiBongkar && !isPusatPaid && ageDays >= 14;
+                    const arCritical = isSjLengkap && m.isSelesaiBongkar && !isPusatPaid && ageDays >= 30;
 
                     return (
                       <tr key={r.id} className="align-top transition-colors hover:bg-slate-800/40">
@@ -313,6 +332,33 @@ export function DaftarRitaseView({
                           </div>
                           <div className="text-slate-300">{r.namaSopir}</div>
                           <div className="mt-0.5 text-[11px] text-slate-400">{vendorName}</div>
+                          {clientName && (
+                            <div className="text-[11px] text-blue-300/90">Klien: {clientName}</div>
+                          )}
+                          {sjLate && (
+                            <div
+                              className={`mt-1.5 inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                                sjCritical
+                                  ? 'border-rose-700 bg-rose-950/70 text-rose-300'
+                                  : 'border-amber-700 bg-amber-950/70 text-amber-300'
+                              }`}
+                            >
+                              <AlertTriangle className="h-3 w-3 shrink-0" />
+                              SJ {ageDays} hari blm balik
+                            </div>
+                          )}
+                          {arLate && (
+                            <div
+                              className={`mt-1.5 inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                                arCritical
+                                  ? 'border-rose-700 bg-rose-950/70 text-rose-300'
+                                  : 'border-amber-700 bg-amber-950/70 text-amber-300'
+                              }`}
+                            >
+                              <AlertTriangle className="h-3 w-3 shrink-0" />
+                              Piutang {ageDays} hari
+                            </div>
+                          )}
                         </td>
 
                         <td className="px-3 py-3.5 max-w-[230px]">
@@ -539,6 +585,17 @@ export function DaftarRitaseView({
                             >
                               <Scale className="h-3.5 w-3.5" />
                             </button>
+                            {onDuplicateRitase && (
+                              <button
+                                type="button"
+                                onClick={() => onDuplicateRitase(r)}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-blue-800/70 bg-slate-950 text-blue-300 hover:bg-blue-950/60 hover:text-blue-200"
+                                title="Duplikat ritase (copy rute, muatan & tarif)"
+                                aria-label="Duplikat ritase"
+                              >
+                                <Copy className="h-3.5 w-3.5" />
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => onEditRitase(r)}
@@ -571,9 +628,15 @@ export function DaftarRitaseView({
               {filteredRitase.map((r) => {
                 const m = computeRitaseMetrics(r);
                 const vendorName = vendorMap.get(r.vendorId)?.name || 'Vendor Lainnya';
+                const clientName = r.clientId ? clientMap.get(r.clientId)?.name : undefined;
                 const isLunas = r.vendorPaymentStatus === 'Lunas';
                 const isSjLengkap = r.docStatus === 'SJ & Tiket Timbang Lengkap';
                 const isPusatPaid = r.pusatPaymentStatus === 'Sudah Dibayar Pusat';
+                const ageDays = getDaysSince(r.tanggalMuat);
+                const sjLate = !isSjLengkap && ageDays >= 7;
+                const sjCritical = !isSjLengkap && ageDays >= 14;
+                const arLate = isSjLengkap && m.isSelesaiBongkar && !isPusatPaid && ageDays >= 14;
+                const arCritical = isSjLengkap && m.isSelesaiBongkar && !isPusatPaid && ageDays >= 30;
 
                 return (
                   <div key={r.id} className="space-y-3 p-4">
@@ -596,7 +659,38 @@ export function DaftarRitaseView({
                         <div className="mt-0.5 text-sm font-semibold text-slate-100">
                           {r.jenisMuatan} · {r.namaSopir}
                         </div>
-                        <div className="text-xs text-slate-400">{vendorName}</div>
+                        <div className="text-xs text-slate-400">
+                          {vendorName}
+                          {clientName ? ` · Klien: ${clientName}` : ''}
+                        </div>
+                        {(sjLate || arLate) && (
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            {sjLate && (
+                              <span
+                                className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                                  sjCritical
+                                    ? 'border-rose-700 bg-rose-950/70 text-rose-300'
+                                    : 'border-amber-700 bg-amber-950/70 text-amber-300'
+                                }`}
+                              >
+                                <AlertTriangle className="h-3 w-3 shrink-0" />
+                                SJ {ageDays} hari blm balik
+                              </span>
+                            )}
+                            {arLate && (
+                              <span
+                                className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                                  arCritical
+                                    ? 'border-rose-700 bg-rose-950/70 text-rose-300'
+                                    : 'border-amber-700 bg-amber-950/70 text-amber-300'
+                                }`}
+                              >
+                                <AlertTriangle className="h-3 w-3 shrink-0" />
+                                Piutang {ageDays} hari
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -613,6 +707,17 @@ export function DaftarRitaseView({
                           <Scale className="h-3.5 w-3.5" />
                           {!m.isSelesaiBongkar && <span>Timbang</span>}
                         </button>
+                        {onDuplicateRitase && (
+                          <button
+                            type="button"
+                            onClick={() => onDuplicateRitase(r)}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-blue-800/70 bg-slate-950 text-blue-300"
+                            aria-label="Duplikat ritase"
+                            title="Duplikat ritase"
+                          >
+                            <Copy className="h-4 w-4" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => onEditRitase(r)}

@@ -450,6 +450,7 @@ export async function exportNotaVendorPdf(params: ExportNotaVendorPdfParams): Pr
 export interface ExportTagihanKlienPdfParams {
   clientName: string;
   companyName: string;
+  paymentInfo?: string;
   armadaLabel?: string;
   periodeLabel: string;
   showVendorColumn: boolean;
@@ -469,6 +470,7 @@ export async function exportTagihanKlienPdf(params: ExportTagihanKlienPdfParams)
   const {
     clientName,
     companyName,
+    paymentInfo,
     armadaLabel,
     periodeLabel,
     showVendorColumn,
@@ -645,6 +647,17 @@ export async function exportTagihanKlienPdf(params: ExportTagihanKlienPdfParams)
     },
     columnStyles,
   });
+
+  if (paymentInfo && paymentInfo.trim()) {
+    const afterTableY =
+      ((doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ||
+        leftBottom + 20) + 8;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.text('Pembayaran dapat ditransfer ke rekening berikut:', margin, afterTableY);
+    doc.setFont('helvetica', 'normal');
+    doc.text(paymentInfo.trim(), margin, afterTableY + 4.5);
+  }
 
   const fileName = `Tagihan-Angkutan-${getTodayIso()}.pdf`;
   return savePdfDocument(doc, fileName);

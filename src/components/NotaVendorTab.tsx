@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
+  Archive,
   ArrowRight,
   Check,
   CheckCircle2,
@@ -10,7 +11,7 @@ import {
   Printer,
   RefreshCw,
 } from 'lucide-react';
-import { NotaAdjustment, Ritase, Vendor } from '../types/transport';
+import { NotaAdjustment, NotaArchiveRecord, Ritase, Vendor } from '../types/transport';
 import { exportNotaVendorExcel } from '../utils/excelExport';
 import { exportNotaVendorPdf } from '../utils/pdfExport';
 import {
@@ -38,6 +39,7 @@ interface NotaVendorTabProps {
   onSelectPrinter?: (printerName: string) => void;
   onUpdateNotaAdjustment: (key: string, adj: NotaAdjustment) => void;
   onMarkMultipleLunas: (ids: string[]) => void;
+  onAddNotaArchive?: (payload: Omit<NotaArchiveRecord, 'id' | 'createdAt'>) => NotaArchiveRecord;
   onGoToUnreturnedSj?: () => void;
   onNotify: (message: string) => void;
 }
@@ -59,6 +61,7 @@ export function NotaVendorTab({
   onSelectPrinter,
   onUpdateNotaAdjustment,
   onMarkMultipleLunas,
+  onAddNotaArchive,
   onGoToUnreturnedSj,
   onNotify,
 }: NotaVendorTabProps) {
@@ -68,6 +71,7 @@ export function NotaVendorTab({
   const [dateFrom, setDateFrom] = useState<string>('');
   const [dateTo, setDateTo] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<NotaStatusFilter>('unpaid');
+  const [excludedIds, setExcludedIds] = useState<Set<string>>(() => new Set());
 
   const [copiedWa, setCopiedWa] = useState(false);
   const [exportingExcel, setExportingExcel] = useState(false);
@@ -166,6 +170,30 @@ export function NotaVendorTab({
     };
   }, [ritase, vendorId, isAllVendors, dateFrom, dateTo, statusFilter]);
 
+  const selectedItems = useMemo(
+    () => filteredItems.filter((r) => !excludedIds.has(r.id)),
+    [filteredItems, excludedIds]
+  );
+
+  const toggleItemSelection = (id: string) => {
+    setExcludedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAllSelection = () => {
+    const allSelected =
+      filteredItems.length > 0 && selectedItems.length === filteredItems.length;
+    if (allSelected) {
+      setExcludedIds(new Set(filteredItems.map((r) => r.id)));
+    } else {
+      setExcludedIds(new Set());
+    }
+  };
+
   const totals = useMemo(() => {
     let totalTonase = 0;
     let totalJumlahOngkos = 0;
@@ -174,7 +202,7 @@ export function NotaVendorTab({
     let unpaidCount = 0;
     const gtoItems: { r: Ritase; biayaKartuGto: number }[] = [];
 
-    const ritaseDetails = filteredItems.map((r) => {
+    const ritaseDetails = selectedItems.map((r) => {
       const m = computeRitaseMetrics(r);
       totalTonase += r.beratBongkarKg || 0;
       totalJumlahOngkos += m.jumlahOngkosVendor;
@@ -254,7 +282,7 @@ export function NotaVendorTab({
       kekuranganPembayaran,
       unpaidCount,
     };
-  }, [filteredItems, currentAdj]);
+  }, [selectedItems, currentAdj]);
 
   const formatKgDesimal = (val: number) =>
     val.toLocaleString('id-ID', {
@@ -295,7 +323,7 @@ export function NotaVendorTab({
       '*Daftar Ritase:*',
     ];
 
-    filteredItems.forEach((r, idx) => {
+    selectedItems.forEach((r, idx) => {
       const m = computeRitaseMetrics(r);
       const vPrefix = isAllVendors ? `[${vendorMap.get(r.vendorId)?.name || 'Vendor'}] ` : '';
       const extras: string[] = [];
@@ -368,19 +396,79 @@ export function NotaVendorTab({
     }
   };
 
+  const saveVendorArchive = (statusLabel: string) => {
+    if (!onAddNotaArchive || selectedItems.length === 0) return;
+    const vendorLabel = isAllVendors
+      ? 'Semua Vendor (Rekap Gabungan)'
+      : selectedVendor?.name || '-';
+    const paymentLabel = isAllVendors
+      ? 'Sesuai rekening masing-masing vendor'
+      : selectedVendor?.paymentInfo || '-';
+    const periodeLabel =
+      dateFrom || dateTo
+        ? `${dateFrom ? formatTanggalPendek(dateFrom) : 'Awal'} s/d ${
+            dateTo ? formatTanggalPendek(dateTo) : 'Sekarang'
+          }`
+        : 'Semua Tanggal';
+    const nomorNota = `VND-${getTodayIso().replace(/-/g, '')}-${Math.random()
+      .toString(36)
+      .slice(2, 5)
+      .toUpperCase()}`;
+
+    onAddNotaArchive({
+      nomorNota,
+      type: 'vendor',
+      partyId: vendorId,
+      partyName: vendorLabel,
+      partyPaymentInfo: paymentLabel,
+      periodeLabel,
+      statusLabel,
+      totalRitase: selectedItems.length,
+      totalTonaseKg: totals.totalTonase,
+      totalBruto: totals.totalJumlahOngkos,
+      totalUangJalan: totals.totalUangJalan,
+      totalGto: totals.gtoVal,
+      totalClaim: totals.totalClaimSusutRp,
+      totalBersih: totals.kekuranganPembayaran,
+      items: totals.ritaseDetails.map((d) => {
+        const m = computeRitaseMetrics(d.r);
+        return {
+          ritaseId: d.r.id,
+          tanggalMuat: d.r.tanggalMuat,
+          nopol: d.r.nopol,
+          namaSopir: d.r.namaSopir,
+          vendorName: vendorMap.get(d.r.vendorId)?.name,
+          jenisMuatan: d.r.jenisMuatan,
+          lokasiMuat: d.r.lokasiMuat,
+          lokasiBongkar: d.r.lokasiBongkar,
+          beratBongkarKg: d.r.beratBongkarKg,
+          tarifPerKg: d.r.hargaJualVendorPerKg,
+          ongkosBruto: m.jumlahOngkosVendor,
+          uangJalan: m.uangJalanVendor,
+          biayaKartuGto: m.biayaKartuGto,
+          claimSusutRp: d.claimSusutRp,
+        };
+      }),
+    });
+    return nomorNota;
+  };
+
   const handleConfirmMarkAllLunas = () => {
-    const unpaidIds = filteredItems
+    const unpaidIds = selectedItems
       .filter((r) => r.vendorPaymentStatus === 'Belum Lunas')
       .map((r) => r.id);
+    const noNota = saveVendorArchive('LUNAS');
     onMarkMultipleLunas(unpaidIds);
     setConfirmLunasOpen(false);
     onNotify(
-      `${unpaidIds.length} item ritase pada nota ini ditandai LUNAS. Seluruh data dan angkanya tetap tersimpan utuh di arsip.`
+      noNota
+        ? `${unpaidIds.length} ritase ditandai LUNAS & disimpan ke Riwayat Arsip (${noNota}).`
+        : `${unpaidIds.length} item ritase pada nota ini ditandai LUNAS. Seluruh data dan angkanya tetap tersimpan utuh di arsip.`
     );
   };
 
   const handleExportExcel = async () => {
-    if (filteredItems.length === 0 || exportingExcel) return;
+    if (selectedItems.length === 0 || exportingExcel) return;
     setExportingExcel(true);
     try {
       const vendorLabel = isAllVendors
@@ -409,7 +497,7 @@ export function NotaVendorTab({
         statusLabel,
         isAllVendors,
         vendorMap,
-        items: filteredItems,
+        items: selectedItems,
         claimItems: totals.claimItems,
         totalTonase: totals.totalTonase,
         totalJumlahOngkos: totals.totalJumlahOngkos,
@@ -434,7 +522,7 @@ export function NotaVendorTab({
   };
 
   const handleExportPdf = async () => {
-    if (filteredItems.length === 0 || exportingPdf) return;
+    if (selectedItems.length === 0 || exportingPdf) return;
     setExportingPdf(true);
     try {
       const vendorLabel = isAllVendors
@@ -463,7 +551,7 @@ export function NotaVendorTab({
         statusLabel,
         isAllVendors,
         vendorMap,
-        items: filteredItems,
+        items: selectedItems,
         claimItems: totals.claimItems,
         totalTonase: totals.totalTonase,
         totalJumlahOngkos: totals.totalJumlahOngkos,
@@ -803,7 +891,7 @@ export function NotaVendorTab({
         {/* Action Buttons Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900 px-5 py-4">
           <div className="text-xs text-slate-400">
-            Menampilkan <strong className="text-slate-100">{filteredItems.length}</strong> ritase
+            Dipilih <strong className="text-slate-100">{selectedItems.length}/{filteredItems.length}</strong> ritase
             {totals.unpaidCount > 0 && (
               <span>
                 {' '}
@@ -820,12 +908,31 @@ export function NotaVendorTab({
               className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-emerald-700 bg-emerald-950/70 px-4 py-2 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-900/60 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
             >
               <CheckCircle2 className="h-4 w-4" />
-              Tandai Semua Item di Nota Ini LUNAS
+              Tandai Terpilih LUNAS ({totals.unpaidCount})
             </button>
+
+            {onAddNotaArchive && (
+              <button
+                type="button"
+                disabled={selectedItems.length === 0}
+                onClick={() => {
+                  const noNota = saveVendorArchive(
+                    statusFilter === 'paid' ? 'Arsip Lunas' : 'Diterbitkan / Belum Lunas'
+                  );
+                  if (noNota) {
+                    onNotify(`Nota Vendor disimpan ke Riwayat Arsip (${noNota}).`);
+                  }
+                }}
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+              >
+                <Archive className="h-4 w-4" />
+                Simpan Arsip
+              </button>
+            )}
 
             <button
               type="button"
-              disabled={filteredItems.length === 0}
+              disabled={selectedItems.length === 0}
               onClick={handleCopyWhatsApp}
               className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
             >
@@ -995,6 +1102,17 @@ export function NotaVendorTab({
           <table className="print-table w-full border-collapse border border-slate-900 text-xs text-black">
             <thead>
               <tr className="bg-slate-200 font-bold text-black">
+                <th className="no-print border border-slate-900 px-2 py-2 text-center w-9">
+                  <input
+                    type="checkbox"
+                    checked={
+                      filteredItems.length > 0 && selectedItems.length === filteredItems.length
+                    }
+                    onChange={toggleAllSelection}
+                    aria-label="Pilih semua ritase nota"
+                    className="h-4 w-4 accent-blue-600"
+                  />
+                </th>
                 <th className="border border-slate-900 px-2 py-2 text-center w-9">No</th>
                 <th className="border border-slate-900 px-2 py-2 text-center whitespace-nowrap">
                   Tanggal
@@ -1037,10 +1155,26 @@ export function NotaVendorTab({
               ) : (
                 filteredItems.map((r, idx) => {
                   const m = computeRitaseMetrics(r);
+                  const isChecked = !excludedIds.has(r.id);
+                  const displayNo = isChecked
+                    ? selectedItems.findIndex((item) => item.id === r.id) + 1
+                    : idx + 1;
                   return (
-                    <tr key={r.id}>
+                    <tr
+                      key={r.id}
+                      className={!isChecked ? 'no-print opacity-45 bg-slate-100' : ''}
+                    >
+                      <td className="no-print border border-slate-900 px-2 py-1.5 text-center">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => toggleItemSelection(r.id)}
+                          aria-label={`Pilih ${r.nopol}`}
+                          className="h-4 w-4 accent-blue-600"
+                        />
+                      </td>
                       <td className="border border-slate-900 px-2 py-1.5 text-center font-mono tabular-nums">
-                        {idx + 1}
+                        {displayNo}
                       </td>
                       <td className="border border-slate-900 px-2 py-1.5 text-center font-mono whitespace-nowrap tabular-nums">
                         {formatTanggalPendek(r.tanggalMuat)}
@@ -1076,6 +1210,7 @@ export function NotaVendorTab({
 
               {/* Baris Total 1: Total Ongkos Angkutan */}
               <tr className="font-bold">
+                <td className="no-print border border-slate-900 px-2 py-1.5"></td>
                 <td colSpan={colSpanCount} className="border border-slate-900 px-2.5 py-1.5 text-right">
                   Total Ongkos Angkutan
                 </td>
@@ -1094,6 +1229,7 @@ export function NotaVendorTab({
               {/* Baris Total 2: Biaya Kartu GTO (HANYA muncul jika total GTO > 0) */}
               {totals.gtoVal > 0 && (
                 <tr>
+                  <td className="no-print border border-slate-900 px-2 py-1.5"></td>
                   <td colSpan={colSpanCount} className="border border-slate-900 px-2.5 py-1.5 text-right">
                     <div className="font-bold">Biaya Kartu GTO</div>
                     <div className="mt-0.5 font-mono text-[11px] font-normal text-slate-700">
@@ -1120,6 +1256,7 @@ export function NotaVendorTab({
               {/* Baris Total 3: Claim Susut Timbangan (HANYA muncul jika ada ritase yang susutnya > toleransi) */}
               {totals.adaClaim && (
                 <tr>
+                  <td className="no-print border border-slate-900 px-2 py-1.5"></td>
                   <td colSpan={colSpanCount} className="border border-slate-900 px-2.5 py-1.5 text-right font-bold">
                     {totals.claimItems.length === 1
                       ? `Claim Susut Timbangan (${totals.claimItems[0].r.nopol} · ${formatKgDesimal(
@@ -1138,6 +1275,7 @@ export function NotaVendorTab({
 
               {/* Baris Total 4: DP/Uang Jalan */}
               <tr>
+                <td className="no-print border border-slate-900 px-2 py-1.5"></td>
                 <td colSpan={colSpanCount} className="border border-slate-900 px-2.5 py-1.5 text-right font-bold">
                   DP/Uang Jalan
                 </td>
@@ -1151,6 +1289,7 @@ export function NotaVendorTab({
 
               {/* Baris Total 5: Kekurangan Pembayaran */}
               <tr className="print-row-highlight bg-slate-200 font-bold text-black">
+                <td className="no-print border border-slate-900 px-2 py-2"></td>
                 <td colSpan={colSpanCount} className="border border-slate-900 px-2.5 py-2 text-right">
                   Kekurangan Pembayaran
                 </td>

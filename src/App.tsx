@@ -3,7 +3,9 @@ import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import {
+  AlertTriangle,
   Archive,
+  Briefcase,
   Building2,
   Calendar,
   Check,
@@ -19,13 +21,17 @@ import {
   Printer,
   RotateCcw,
   Share2,
+  TrendingUp,
   Upload,
   X,
 } from 'lucide-react';
+import { ArsipNotaTab } from './components/ArsipNotaTab';
+import { ClientTab } from './components/ClientTab';
 import { DaftarRitaseView } from './components/DaftarRitaseView';
 import { DashboardTab } from './components/DashboardTab';
 import { NotaVendorTab } from './components/NotaVendorTab';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { ProfitCairTab } from './components/ProfitCairTab';
 import { SjPhotoModal } from './components/SjPhotoModal';
 import { TambahRitaseView } from './components/TambahRitaseView';
 import { VendorTab } from './components/VendorTab';
@@ -39,7 +45,12 @@ import {
   SjPhotoCategory,
 } from './types/transport';
 import { importDaftarRitaseFromExcel } from './utils/excelImport';
-import { formatTanggalPendek, getTodayIso, isRitaseSelesaiPenuh } from './utils/formatters';
+import {
+  formatTanggalPendek,
+  getDaysSince,
+  getTodayIso,
+  isRitaseSelesaiPenuh,
+} from './utils/formatters';
 import { isElectronDesktop, saveTextFileDesktop } from './utils/printHelper';
 
 export default function App() {
@@ -48,12 +59,18 @@ export default function App() {
     localPhotosMap,
     appSettings,
     updateAppSettings,
+    markBackupCompleted,
     loadPhotosForRitase,
     addRitasePhotos,
     deleteRitasePhoto,
     addVendor,
     updateVendor,
     deleteVendor,
+    addClient,
+    updateClient,
+    deleteClient,
+    addNotaArchive,
+    deleteNotaArchive,
     addRitase,
     updateRitase,
     updateRitaseTimbangan,
@@ -77,6 +94,7 @@ export default function App() {
   const [sidebarOpenMobile, setSidebarOpenMobile] = useState<boolean>(false);
 
   const [editingRitase, setEditingRitase] = useState<Ritase | null>(null);
+  const [duplicatingRitase, setDuplicatingRitase] = useState<Ritase | null>(null);
   const [notaVendorId, setNotaVendorId] = useState<string>('');
   const [ritaseSjFilter, setRitaseSjFilter] = useState<'all' | 'belum' | 'lengkap'>('all');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -129,6 +147,35 @@ export default function App() {
     return { activeRitaseCount: active, completedRitaseCount: completed };
   }, [db.ritase]);
 
+  const backupReminder = useMemo(() => {
+    if (db.ritase.length === 0) return null;
+    const lastBackupAt = appSettings.lastBackupAt;
+    const lastChangedAt = appSettings.lastDataChangedAt;
+    if (!lastBackupAt) {
+      return {
+        title: 'Belum pernah backup data offline',
+        detail: `Saat ini ada ${db.ritase.length} ritase tersimpan lokal di perangkat ini. Backup rutin ke file JSON agar data aman.`,
+      };
+    }
+    const daysSinceBackup = getDaysSince(lastBackupAt.slice(0, 10));
+    if (daysSinceBackup >= 3) {
+      return {
+        title: `Pengingat Backup: sudah ${daysSinceBackup} hari belum backup`,
+        detail: `Backup terakhir ${formatTanggalPendek(lastBackupAt.slice(0, 10))}. Simpan salinan terbaru agar data tetap aman.`,
+      };
+    }
+    if (lastChangedAt && lastChangedAt > lastBackupAt) {
+      const daysSinceChange = getDaysSince(lastChangedAt.slice(0, 10));
+      if (daysSinceChange >= 1) {
+        return {
+          title: 'Ada perubahan data yang belum dibackup',
+          detail: `Backup terakhir ${formatTanggalPendek(lastBackupAt.slice(0, 10))}. Disarankan backup ulang hari ini.`,
+        };
+      }
+    }
+    return null;
+  }, [db.ritase.length, appSettings.lastBackupAt, appSettings.lastDataChangedAt]);
+
   const photoModalRitase = useMemo(
     () => (photoModalRitaseId ? db.ritase.find((r) => r.id === photoModalRitaseId) || null : null),
     [db.ritase, photoModalRitaseId]
@@ -174,6 +221,7 @@ export default function App() {
   const navigateTo = (menu: MainMenuId, sub?: DashboardSubMenu) => {
     if (menu !== 'tambah-ritase') {
       setEditingRitase(null);
+      setDuplicatingRitase(null);
     }
     if (menu !== 'daftar-ritase') {
       setRitaseSjFilter('all');
@@ -243,7 +291,9 @@ export default function App() {
       toDate,
       ritase: filteredRitase,
       vendors: filteredVendors,
+      clients: db.clients || [],
       notaAdjustments: filteredAdjustments,
+      notaArchives: backupScope === 'all' ? db.notaArchives || [] : [],
       photos: filteredPhotos,
       photoCount,
     };
@@ -262,8 +312,10 @@ export default function App() {
       exportedAt: new Date().toISOString(),
       data: {
         vendors: backupFilteredPreview.vendors,
+        clients: backupFilteredPreview.clients,
         ritase: backupFilteredPreview.ritase,
         notaAdjustments: backupFilteredPreview.notaAdjustments,
+        notaArchives: backupFilteredPreview.notaArchives,
       },
     };
     if (backupIncludePhotos && Object.keys(backupFilteredPreview.photos).length > 0) {
@@ -409,6 +461,7 @@ export default function App() {
       if (Capacitor.isNativePlatform()) {
         const res = await shareNativeAndroidBackup(jsonString, fileName);
         if (res === 'shared') {
+          markBackupCompleted();
           const msg =
             'Menu Bagikan Android terbuka. Pilih "Simpan ke File / Drive / WhatsApp" untuk menyimpan file .json.';
           setBackupFeedback({ type: 'info', text: msg });
@@ -439,6 +492,7 @@ export default function App() {
         try {
           if (!navigator.canShare || navigator.canShare({ files: [jsonFile] })) {
             await navigator.share({ files: [jsonFile], title: fileName });
+            markBackupCompleted();
             const msg = 'File .json berhasil dibagikan.';
             setBackupFeedback({ type: 'success', text: msg });
             showToast(msg);
@@ -446,6 +500,7 @@ export default function App() {
           }
           if (navigator.canShare({ files: [txtFile] })) {
             await navigator.share({ files: [txtFile], title: fileName });
+            markBackupCompleted();
             const msg = 'File .json berhasil dibagikan.';
             setBackupFeedback({ type: 'success', text: msg });
             showToast(msg);
@@ -459,6 +514,7 @@ export default function App() {
 
         try {
           await navigator.share({ title: fileName, text: jsonString });
+          markBackupCompleted();
           const msg = 'Data backup berhasil dibagikan sebagai teks.';
           setBackupFeedback({ type: 'success', text: msg });
           showToast(msg);
@@ -474,6 +530,7 @@ export default function App() {
         const res = await saveTextFileDesktop(fileName, jsonString);
         if (res.handled) {
           if (!res.canceled && res.filePath) {
+            markBackupCompleted();
             const msg = `Backup tersimpan di: ${res.filePath}`;
             setBackupFeedback({ type: 'success', text: msg });
             showToast(msg);
@@ -483,6 +540,7 @@ export default function App() {
       }
 
       triggerBrowserBlobDownload(jsonString, fileName);
+      markBackupCompleted();
       const msg = `File ${fileName} berhasil diunduh (cek folder Download).`;
       setBackupFeedback({ type: 'success', text: msg });
       showToast(msg);
@@ -511,6 +569,7 @@ export default function App() {
             if (res.canceled) {
               setBackupFeedback({ type: 'info', text: 'Penyimpanan file dibatalkan.' });
             } else if (res.filePath) {
+              markBackupCompleted();
               const msg = `Backup berhasil disimpan di: ${res.filePath}`;
               setBackupFeedback({ type: 'success', text: msg });
               showToast(msg);
@@ -558,6 +617,7 @@ export default function App() {
               encoding: Encoding.UTF8,
               recursive: attempt.recursive,
             });
+            markBackupCompleted();
             const msg = `Backup berhasil tersimpan di HP: ${attempt.label}`;
             setBackupFeedback({ type: 'success', text: msg });
             showToast(msg);
@@ -570,6 +630,7 @@ export default function App() {
         // If Android Scoped Storage blocked direct file write on this device, open Native Share Sheet
         const shareStatus = await shareNativeAndroidBackup(jsonString, fileName);
         if (shareStatus === 'shared') {
+          markBackupCompleted();
           const msg =
             'Izin folder Documents dibatasi HP. Gunakan menu Bagikan yang terbuka untuk menyimpan file .json ke File Manager / Drive / WA.';
           setBackupFeedback({ type: 'info', text: msg });
@@ -590,6 +651,7 @@ export default function App() {
       }
 
       triggerBrowserBlobDownload(jsonString, fileName);
+      markBackupCompleted();
       const msg = `File ${fileName} berhasil diunduh ke folder Download.`;
       setBackupFeedback({ type: 'success', text: msg });
       showToast(msg);
@@ -608,6 +670,7 @@ export default function App() {
     const jsonString = buildBackupJsonString();
     const ok = await copyTextWithFallback(jsonString);
     if (ok) {
+      markBackupCompleted();
       setCopiedBackup(true);
       const msg = 'Kode backup JSON tersalin! Tempel ke WhatsApp, Catatan, atau PC.';
       setBackupFeedback({ type: 'success', text: msg });
@@ -641,8 +704,10 @@ export default function App() {
 
       const incomingDb: BrokerDatabase = {
         vendors: candidate.vendors,
+        clients: Array.isArray(candidate.clients) ? candidate.clients : [],
         ritase: candidate.ritase,
         notaAdjustments: candidate.notaAdjustments || {},
+        notaArchives: Array.isArray(candidate.notaArchives) ? candidate.notaArchives : [],
       };
 
       if (restoreMode === 'merge') {
@@ -817,6 +882,7 @@ export default function App() {
             type="button"
             onClick={() => {
               setEditingRitase(null);
+              setDuplicatingRitase(null);
               navigateTo('tambah-ritase');
             }}
             className={`flex w-full min-h-[42px] items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors ${
@@ -863,7 +929,24 @@ export default function App() {
             <span className="font-mono text-xs opacity-80">{completedRitaseCount}</span>
           </button>
 
-          {/* 5. Cetak Rincian Pembayaran Vendor */}
+          {/* 5. Menu Terpisah: Profit Sudah Cair */}
+          <button
+            type="button"
+            onClick={() => navigateTo('profit-cair')}
+            className={`flex w-full min-h-[42px] items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors ${
+              activeMenu === 'profit-cair'
+                ? 'bg-emerald-600 text-white'
+                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+            }`}
+          >
+            <span className="flex items-center gap-3">
+              <TrendingUp className="h-4 w-4 shrink-0" />
+              <span>Profit Sudah Cair</span>
+            </span>
+            <span className="font-mono text-xs opacity-80">{completedRitaseCount}</span>
+          </button>
+
+          {/* 6. Cetak Rincian Pembayaran Vendor */}
           <button
             type="button"
             onClick={() => navigateTo('nota')}
@@ -877,7 +960,7 @@ export default function App() {
             <span>Cetak Nota Vendor</span>
           </button>
 
-          {/* 6. Cetak Tagihan Klien */}
+          {/* 7. Cetak Tagihan Klien */}
           <button
             type="button"
             onClick={() => navigateTo('dashboard', 'tagihan-pusat')}
@@ -891,7 +974,26 @@ export default function App() {
             <span>Cetak Tagihan Klien</span>
           </button>
 
-          {/* 7. Master Data Vendor */}
+          {/* 8. Riwayat / Arsip Nota */}
+          <button
+            type="button"
+            onClick={() => navigateTo('arsip-nota')}
+            className={`flex w-full min-h-[42px] items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors ${
+              activeMenu === 'arsip-nota'
+                ? 'bg-blue-600 text-white'
+                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+            }`}
+          >
+            <span className="flex items-center gap-3">
+              <Archive className="h-4 w-4 shrink-0" />
+              <span>Riwayat Arsip Nota</span>
+            </span>
+            <span className="font-mono text-xs opacity-80">
+              {(db.notaArchives || []).length}
+            </span>
+          </button>
+
+          {/* 9. Master Data Vendor */}
           <button
             type="button"
             onClick={() => navigateTo('vendor')}
@@ -906,6 +1008,23 @@ export default function App() {
               <span>Master Data Vendor</span>
             </span>
             <span className="font-mono text-xs opacity-80">{db.vendors.length}</span>
+          </button>
+
+          {/* 10. Master Data Klien */}
+          <button
+            type="button"
+            onClick={() => navigateTo('klien')}
+            className={`flex w-full min-h-[42px] items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors ${
+              activeMenu === 'klien'
+                ? 'bg-blue-600 text-white'
+                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+            }`}
+          >
+            <span className="flex items-center gap-3">
+              <Briefcase className="h-4 w-4 shrink-0" />
+              <span>Master Data Klien</span>
+            </span>
+            <span className="font-mono text-xs opacity-80">{(db.clients || []).length}</span>
           </button>
         </nav>
       </div>
@@ -1020,6 +1139,7 @@ export default function App() {
               type="button"
               onClick={() => {
                 setEditingRitase(null);
+                setDuplicatingRitase(null);
                 navigateTo('tambah-ritase');
               }}
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-500 whitespace-nowrap"
@@ -1059,9 +1179,30 @@ export default function App() {
         {/* Main Content */}
         <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-6xl space-y-5">
+            {backupReminder && (
+              <div className="no-print flex flex-col gap-3 rounded-xl border border-amber-500/40 bg-amber-950/30 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                  <div>
+                    <p className="text-xs font-semibold text-amber-200">{backupReminder.title}</p>
+                    <p className="mt-0.5 text-[11px] text-amber-300/80">{backupReminder.detail}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={openBackupModal}
+                  className="inline-flex min-h-[34px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-amber-400/50 bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-amber-500/30"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Backup Sekarang</span>
+                </button>
+              </div>
+            )}
+
             {activeMenu === 'dashboard' && (
               <DashboardTab
                 vendors={db.vendors}
+                clients={db.clients || []}
                 ritase={db.ritase}
                 notaAdjustments={db.notaAdjustments || {}}
                 subMenu={dashboardSubMenu}
@@ -1078,8 +1219,11 @@ export default function App() {
                 }}
                 onGoToTambahRitase={() => {
                   setEditingRitase(null);
+                  setDuplicatingRitase(null);
                   navigateTo('tambah-ritase');
                 }}
+                onGoToProfitCair={() => navigateTo('profit-cair')}
+                onAddNotaArchive={addNotaArchive}
                 onMarkMultiplePusatPaid={markMultiplePusatPaid}
                 onTogglePusatPaymentStatus={togglePusatPaymentStatus}
                 onNotify={showToast}
@@ -1089,14 +1233,23 @@ export default function App() {
             {activeMenu === 'tambah-ritase' && (
               <TambahRitaseView
                 vendors={db.vendors}
+                clients={db.clients || []}
                 ritase={db.ritase}
                 editingRitase={editingRitase}
+                duplicatingRitase={duplicatingRitase}
                 onAddRitase={addRitase}
                 onUpdateRitase={updateRitase}
                 onAddRitasePhotos={addRitasePhotos}
                 onOpenSjPhotos={openSjPhotosModal}
-                onCancelEdit={() => setEditingRitase(null)}
-                onGoToDaftar={() => navigateTo('daftar-ritase')}
+                onCancelEdit={() => {
+                  setEditingRitase(null);
+                  setDuplicatingRitase(null);
+                }}
+                onGoToDaftar={() => {
+                  setEditingRitase(null);
+                  setDuplicatingRitase(null);
+                  navigateTo('daftar-ritase');
+                }}
                 onGoToVendors={() => navigateTo('vendor')}
                 onNotify={showToast}
               />
@@ -1106,14 +1259,22 @@ export default function App() {
               <DaftarRitaseView
                 mode="active"
                 vendors={db.vendors}
+                clients={db.clients || []}
                 ritase={db.ritase}
                 initialSjFilter={ritaseSjFilter}
                 onGoToTambah={() => {
                   setEditingRitase(null);
+                  setDuplicatingRitase(null);
                   navigateTo('tambah-ritase');
                 }}
                 onEditRitase={(r) => {
+                  setDuplicatingRitase(null);
                   setEditingRitase(r);
+                  setActiveMenu('tambah-ritase');
+                }}
+                onDuplicateRitase={(r) => {
+                  setEditingRitase(null);
+                  setDuplicatingRitase(r);
                   setActiveMenu('tambah-ritase');
                 }}
                 onOpenSjPhotos={openSjPhotosModal}
@@ -1130,14 +1291,22 @@ export default function App() {
               <DaftarRitaseView
                 mode="completed"
                 vendors={db.vendors}
+                clients={db.clients || []}
                 ritase={db.ritase}
                 initialSjFilter="all"
                 onGoToTambah={() => {
                   setEditingRitase(null);
+                  setDuplicatingRitase(null);
                   navigateTo('tambah-ritase');
                 }}
                 onEditRitase={(r) => {
+                  setDuplicatingRitase(null);
                   setEditingRitase(r);
+                  setActiveMenu('tambah-ritase');
+                }}
+                onDuplicateRitase={(r) => {
+                  setEditingRitase(null);
+                  setDuplicatingRitase(r);
                   setActiveMenu('tambah-ritase');
                 }}
                 onOpenSjPhotos={openSjPhotosModal}
@@ -1146,6 +1315,15 @@ export default function App() {
                 onToggleDocStatus={toggleDocStatus}
                 onToggleVendorPaymentStatus={toggleVendorPaymentStatus}
                 onTogglePusatPaymentStatus={togglePusatPaymentStatus}
+                onNotify={showToast}
+              />
+            )}
+
+            {activeMenu === 'profit-cair' && (
+              <ProfitCairTab
+                vendors={db.vendors}
+                clients={db.clients || []}
+                ritase={db.ritase}
                 onNotify={showToast}
               />
             )}
@@ -1162,10 +1340,19 @@ export default function App() {
                 }
                 onUpdateNotaAdjustment={updateNotaAdjustment}
                 onMarkMultipleLunas={markMultipleRitaseLunas}
+                onAddNotaArchive={addNotaArchive}
                 onGoToUnreturnedSj={() => {
                   setRitaseSjFilter('belum');
                   navigateTo('daftar-ritase');
                 }}
+                onNotify={showToast}
+              />
+            )}
+
+            {activeMenu === 'arsip-nota' && (
+              <ArsipNotaTab
+                archives={db.notaArchives || []}
+                onDeleteArchive={deleteNotaArchive}
                 onNotify={showToast}
               />
             )}
@@ -1177,6 +1364,17 @@ export default function App() {
                 onAddVendor={addVendor}
                 onUpdateVendor={updateVendor}
                 onDeleteVendor={deleteVendor}
+                onNotify={showToast}
+              />
+            )}
+
+            {activeMenu === 'klien' && (
+              <ClientTab
+                clients={db.clients || []}
+                ritase={db.ritase}
+                onAddClient={addClient}
+                onUpdateClient={updateClient}
+                onDeleteClient={deleteClient}
                 onNotify={showToast}
               />
             )}

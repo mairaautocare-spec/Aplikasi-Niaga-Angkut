@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
   AlertCircle,
+  AlertTriangle,
+  Archive,
   ArrowRight,
   ArrowUpRight,
   BarChart3,
@@ -16,10 +18,17 @@ import {
   Printer,
   Receipt,
   RefreshCw,
-  TrendingUp,
   Wallet,
 } from 'lucide-react';
-import { AppSettings, DashboardSubMenu, NotaAdjustment, Ritase, Vendor } from '../types/transport';
+import {
+  AppSettings,
+  Client,
+  DashboardSubMenu,
+  NotaAdjustment,
+  NotaArchiveRecord,
+  Ritase,
+  Vendor,
+} from '../types/transport';
 import { DashboardAnalitikView } from './DashboardAnalitikView';
 import { exportTagihanPusatExcel } from '../utils/excelExport';
 import { exportTagihanKlienPdf } from '../utils/pdfExport';
@@ -30,8 +39,9 @@ import {
   formatRp,
   formatTanggalPendek,
   getCurrentMonthIso,
+  getDaysSince,
   getTodayIso,
-  isRitaseTakeProfit,
+  isRitaseProfitBerjalan,
 } from '../utils/formatters';
 import {
   type DesktopPrinter,
@@ -43,6 +53,7 @@ import {
 
 interface DashboardTabProps {
   vendors: Vendor[];
+  clients?: Client[];
   ritase: Ritase[];
   notaAdjustments: Record<string, NotaAdjustment>;
   subMenu: DashboardSubMenu;
@@ -52,6 +63,8 @@ interface DashboardTabProps {
   onGoToVendorNota: (vendorId: string) => void;
   onGoToUnreturnedSj: () => void;
   onGoToTambahRitase: () => void;
+  onGoToProfitCair?: () => void;
+  onAddNotaArchive?: (payload: Omit<NotaArchiveRecord, 'id' | 'createdAt'>) => NotaArchiveRecord;
   onMarkMultiplePusatPaid: (ids: string[]) => void;
   onTogglePusatPaymentStatus: (id: string) => void;
   onNotify: (message: string) => void;
@@ -59,6 +72,7 @@ interface DashboardTabProps {
 
 export function DashboardTab({
   vendors,
+  clients = [],
   ritase,
   notaAdjustments,
   subMenu,
@@ -68,6 +82,8 @@ export function DashboardTab({
   onGoToVendorNota,
   onGoToUnreturnedSj,
   onGoToTambahRitase,
+  onGoToProfitCair,
+  onAddNotaArchive,
   onMarkMultiplePusatPaid,
   onTogglePusatPaymentStatus,
   onNotify,
@@ -77,14 +93,19 @@ export function DashboardTab({
 
   // Sub-menu Tagihan Angkutan Klien
   const [pusatVendorFilter, setPusatVendorFilter] = useState<string>('all');
+  const [pusatClientFilter, setPusatClientFilter] = useState<string>('all');
   const [pusatPayFilter, setPusatPayFilter] = useState<'unpaid' | 'paid' | 'all'>('unpaid');
   const [pusatDateFrom, setPusatDateFrom] = useState<string>('');
   const [pusatDateTo, setPusatDateTo] = useState<string>('');
   const [clientName, setClientName] = useState<string>(appSettings?.defaultClientName || '');
+  const [clientPaymentInfo, setClientPaymentInfo] = useState<string>(
+    appSettings?.defaultClientPaymentInfo || ''
+  );
   const [companyName, setCompanyName] = useState<string>(
     appSettings?.companyName || 'Smart Transportir'
   );
   const [showVendorColumn, setShowVendorColumn] = useState<boolean>(false);
+  const [excludedPusatIds, setExcludedPusatIds] = useState<Set<string>>(() => new Set());
   const [copiedPusatWa, setCopiedPusatWa] = useState(false);
   const [exportingPusatExcel, setExportingPusatExcel] = useState(false);
   const [exportingPusatPdf, setExportingPusatPdf] = useState(false);
@@ -156,67 +177,78 @@ export function DashboardTab({
   const summary = useMemo(() => {
     let tagihanPusatBelumDibayar = 0;
     let countPusatBelumDibayar = 0;
+    let tagihanPusatTertahanSj = 0;
+    let countPusatTertahanSj = 0;
     let sisaKewajibanVendor = 0;
     let countVendorBelumLunas = 0;
-    let totalTagihanBrutoPusat = 0;
-    let totalTagihanPusat = 0;
-    let totalOngkosVendor = 0;
-    let totalKeuntungan = 0;
-    let takeProfit = 0;
-    let takeProfitCount = 0;
+    let sisaVendorTertahanSj = 0;
+    let countVendorTertahanSj = 0;
+    let totalTagihanBrutoRunning = 0;
     let profitOnTheGo = 0;
     let profitOnTheGoCount = 0;
     let sjBelumBalikCount = 0;
+    let sjTelatCount = 0;
+    let piutangMacetCount = 0;
     let pendingBongkarCount = 0;
 
     for (const r of filteredRitase) {
       const m = computeRitaseMetrics(r);
+      const isSjLengkap = r.docStatus === 'SJ & Tiket Timbang Lengkap';
+      const ageDays = getDaysSince(r.tanggalMuat);
+
       if (!m.isSelesaiBongkar) {
         pendingBongkarCount += 1;
       } else {
-        totalTagihanBrutoPusat += m.tagihanBrutoPusat;
-        totalTagihanPusat += m.tagihanPusat;
-        totalOngkosVendor += m.jumlahOngkosVendor;
-        totalKeuntungan += m.keuntungan;
-
-        if (isRitaseTakeProfit(r)) {
-          takeProfit += m.keuntungan;
-          takeProfitCount += 1;
-        } else {
+        // Profit berjalan di Dashboard HANYA menghitung yang SJ-nya sudah pulang (lengkap) & belum cair penuh
+        if (isRitaseProfitBerjalan(r)) {
           profitOnTheGo += m.keuntungan;
           profitOnTheGoCount += 1;
+          totalTagihanBrutoRunning += m.tagihanBrutoPusat;
         }
 
         if (r.pusatPaymentStatus === 'Belum Dibayar Pusat') {
-          tagihanPusatBelumDibayar += m.tagihanPusat;
-          countPusatBelumDibayar += 1;
+          if (isSjLengkap) {
+            tagihanPusatBelumDibayar += m.tagihanPusat;
+            countPusatBelumDibayar += 1;
+            if (ageDays >= 14) piutangMacetCount += 1;
+          } else {
+            tagihanPusatTertahanSj += m.tagihanPusat;
+            countPusatTertahanSj += 1;
+          }
         }
 
         if (r.vendorPaymentStatus === 'Belum Lunas') {
-          sisaKewajibanVendor += m.sisaKewajibanVendor;
-          countVendorBelumLunas += 1;
+          if (isSjLengkap) {
+            sisaKewajibanVendor += m.sisaKewajibanVendor;
+            countVendorBelumLunas += 1;
+          } else {
+            sisaVendorTertahanSj += m.sisaKewajibanVendor;
+            countVendorTertahanSj += 1;
+          }
         }
       }
 
-      if (r.docStatus === 'SJ & Tiket Timbang Belum Balik') {
+      if (!isSjLengkap) {
         sjBelumBalikCount += 1;
+        if (ageDays >= 7) sjTelatCount += 1;
       }
     }
 
     return {
       tagihanPusatBelumDibayar,
       countPusatBelumDibayar,
+      tagihanPusatTertahanSj,
+      countPusatTertahanSj,
       sisaKewajibanVendor,
       countVendorBelumLunas,
-      totalTagihanBrutoPusat,
-      totalTagihanPusat,
-      totalOngkosVendor,
-      totalKeuntungan,
-      takeProfit,
-      takeProfitCount,
+      sisaVendorTertahanSj,
+      countVendorTertahanSj,
+      totalTagihanBrutoRunning,
       profitOnTheGo,
       profitOnTheGoCount,
       sjBelumBalikCount,
+      sjTelatCount,
+      piutangMacetCount,
       pendingBongkarCount,
       totalRitaseCount: filteredRitase.length,
     };
@@ -232,6 +264,8 @@ export function DashboardTab({
         totalRitase: number;
         unpaidCount: number;
         unpaidAmount: number;
+        heldSjCount: number;
+        heldSjAmount: number;
         totalTonase: number;
         totalNilaiOngkos: number;
         items: Ritase[];
@@ -246,6 +280,8 @@ export function DashboardTab({
         totalRitase: 0,
         unpaidCount: 0,
         unpaidAmount: 0,
+        heldSjCount: 0,
+        heldSjAmount: 0,
         totalTonase: 0,
         totalNilaiOngkos: 0,
         items: [],
@@ -263,6 +299,8 @@ export function DashboardTab({
           totalRitase: 0,
           unpaidCount: 0,
           unpaidAmount: 0,
+          heldSjCount: 0,
+          heldSjAmount: 0,
           totalTonase: 0,
           totalNilaiOngkos: 0,
           items: [],
@@ -273,9 +311,14 @@ export function DashboardTab({
       row.totalTonase += r.beratBongkarKg || 0;
       row.totalNilaiOngkos += m.jumlahOngkosVendor;
       row.items.push(r);
-      if (r.vendorPaymentStatus === 'Belum Lunas') {
-        row.unpaidCount += 1;
-        row.unpaidAmount += m.sisaKewajibanVendor;
+      if (m.isSelesaiBongkar && r.vendorPaymentStatus === 'Belum Lunas') {
+        if (r.docStatus === 'SJ & Tiket Timbang Lengkap') {
+          row.unpaidCount += 1;
+          row.unpaidAmount += m.sisaKewajibanVendor;
+        } else {
+          row.heldSjCount += 1;
+          row.heldSjAmount += m.sisaKewajibanVendor;
+        }
       }
     }
 
@@ -298,6 +341,7 @@ export function DashboardTab({
   const { pusatBillingItems, pusatPendingBongkarCount, pusatPendingSjCount } = useMemo(() => {
     const matched = filteredRitase.filter((r) => {
       if (pusatVendorFilter !== 'all' && r.vendorId !== pusatVendorFilter) return false;
+      if (pusatClientFilter !== 'all' && (r.clientId || '') !== pusatClientFilter) return false;
       if (pusatDateFrom && r.tanggalMuat < pusatDateFrom) return false;
       if (pusatDateTo && r.tanggalMuat > pusatDateTo) return false;
       if (pusatPayFilter === 'unpaid' && r.pusatPaymentStatus !== 'Belum Dibayar Pusat')
@@ -317,7 +361,31 @@ export function DashboardTab({
       pusatPendingBongkarCount: matched.length - selesaiBongkar.length,
       pusatPendingSjCount: selesaiBongkar.length - ready.length,
     };
-  }, [filteredRitase, pusatVendorFilter, pusatPayFilter, pusatDateFrom, pusatDateTo]);
+  }, [filteredRitase, pusatVendorFilter, pusatClientFilter, pusatPayFilter, pusatDateFrom, pusatDateTo]);
+
+  const selectedPusatItems = useMemo(
+    () => pusatBillingItems.filter((r) => !excludedPusatIds.has(r.id)),
+    [pusatBillingItems, excludedPusatIds]
+  );
+
+  const togglePusatItemSelection = (id: string) => {
+    setExcludedPusatIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAllPusatSelection = () => {
+    const allSelected =
+      pusatBillingItems.length > 0 && selectedPusatItems.length === pusatBillingItems.length;
+    if (allSelected) {
+      setExcludedPusatIds(new Set(pusatBillingItems.map((r) => r.id)));
+    } else {
+      setExcludedPusatIds(new Set());
+    }
+  };
 
   const pusatPeriodeLabel =
     pusatDateFrom || pusatDateTo
@@ -335,7 +403,7 @@ export function DashboardTab({
     let totalKeuntungan = 0;
     let unpaidCount = 0;
 
-    for (const r of pusatBillingItems) {
+    for (const r of selectedPusatItems) {
       const m = computeRitaseMetrics(r);
       totalTonase += r.beratBongkarKg || 0;
       totalTagihanBrutoPusat += m.tagihanBrutoPusat;
@@ -357,9 +425,52 @@ export function DashboardTab({
       totalKeuntungan,
       unpaidCount,
     };
-  }, [pusatBillingItems]);
+  }, [selectedPusatItems]);
+
+  const saveClientArchive = (statusLabel: string) => {
+    if (!onAddNotaArchive || selectedPusatItems.length === 0) return;
+    const nomorNota = `INV-${getTodayIso().replace(/-/g, '')}-${Math.random()
+      .toString(36)
+      .slice(2, 5)
+      .toUpperCase()}`;
+    onAddNotaArchive({
+      nomorNota,
+      type: 'klien',
+      partyId: pusatClientFilter,
+      partyName: clientName.trim() || 'Pimpinan / Bagian Keuangan',
+      partyPaymentInfo: clientPaymentInfo.trim(),
+      periodeLabel: pusatPeriodeLabel,
+      statusLabel,
+      totalRitase: selectedPusatItems.length,
+      totalTonaseKg: pusatBillingTotals.totalTonase,
+      totalBruto: pusatBillingTotals.totalTagihanBrutoPusat,
+      totalUangJalan: pusatBillingTotals.totalPotonganUjPusat,
+      totalGto: 0,
+      totalClaim: 0,
+      totalBersih: pusatBillingTotals.totalTagihanPusat,
+      items: selectedPusatItems.map((r) => {
+        const m = computeRitaseMetrics(r);
+        return {
+          ritaseId: r.id,
+          tanggalMuat: r.tanggalMuat,
+          nopol: r.nopol,
+          namaSopir: r.namaSopir,
+          vendorName: vendorMap.get(r.vendorId)?.name,
+          jenisMuatan: r.jenisMuatan,
+          lokasiMuat: r.lokasiMuat,
+          lokasiBongkar: r.lokasiBongkar,
+          beratBongkarKg: r.beratBongkarKg,
+          tarifPerKg: r.hargaPusatPerKg,
+          ongkosBruto: m.tagihanBrutoPusat,
+          uangJalan: m.uangJalanPusat,
+        };
+      }),
+    });
+    return nomorNota;
+  };
 
   const handleCopyPusatWa = async () => {
+    if (selectedPusatItems.length === 0) return;
     const scopeLabel =
       pusatVendorFilter === 'all'
         ? 'Semua Armada'
@@ -378,7 +489,7 @@ export function DashboardTab({
     }
     lines.push('');
 
-    pusatBillingItems.forEach((r, idx) => {
+    selectedPusatItems.forEach((r, idx) => {
       const m = computeRitaseMetrics(r);
       const vName = vendorMap.get(r.vendorId)?.name || 'Armada';
       const vendorPart = showVendorColumn ? ` (${vName})` : '';
@@ -406,6 +517,10 @@ export function DashboardTab({
         pusatBillingTotals.totalPotonganUjPusat > 0 ? 'Total Sisa Tagihan' : 'Total Tagihan'
       }: ${formatRp(pusatBillingTotals.totalTagihanPusat)}*`
     );
+    if (clientPaymentInfo.trim()) {
+      lines.push('');
+      lines.push(`*Pembayaran transfer ke:* ${clientPaymentInfo.trim()}`);
+    }
 
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
@@ -418,7 +533,7 @@ export function DashboardTab({
   };
 
   const handleExportPusatExcel = async () => {
-    if (pusatBillingItems.length === 0 || exportingPusatExcel) return;
+    if (selectedPusatItems.length === 0 || exportingPusatExcel) return;
     setExportingPusatExcel(true);
     try {
       const scopeLabel =
@@ -426,7 +541,7 @@ export function DashboardTab({
           ? 'Semua Armada'
           : vendorMap.get(pusatVendorFilter)?.name || 'Armada Terpilih';
       const fileName = await exportTagihanPusatExcel({
-        items: pusatBillingItems,
+        items: selectedPusatItems,
         vendorMap,
         scopeLabel,
         periodeLabel: pusatPeriodeLabel,
@@ -443,7 +558,7 @@ export function DashboardTab({
   };
 
   const handleExportPusatPdf = async () => {
-    if (pusatBillingItems.length === 0 || exportingPusatPdf) return;
+    if (selectedPusatItems.length === 0 || exportingPusatPdf) return;
     setExportingPusatPdf(true);
     try {
       const scopeLabel =
@@ -453,11 +568,12 @@ export function DashboardTab({
       const res = await exportTagihanKlienPdf({
         clientName: clientName.trim() || 'Pimpinan / Bagian Keuangan',
         companyName: companyName.trim() || 'Smart Transportir',
+        paymentInfo: clientPaymentInfo.trim() || undefined,
         armadaLabel: scopeLabel,
         periodeLabel: pusatPeriodeLabel,
         showVendorColumn,
         vendorMap,
-        items: pusatBillingItems,
+        items: selectedPusatItems,
         totalTonase: pusatBillingTotals.totalTonase,
         totalTagihanBrutoPusat: pusatBillingTotals.totalTagihanBrutoPusat,
         totalPotonganUjPusat: pusatBillingTotals.totalPotonganUjPusat,
@@ -481,8 +597,8 @@ export function DashboardTab({
   };
 
   const marginPersen =
-    summary.totalTagihanBrutoPusat > 0
-      ? ((summary.totalKeuntungan / summary.totalTagihanBrutoPusat) * 100).toFixed(1)
+    summary.totalTagihanBrutoRunning > 0
+      ? ((summary.profitOnTheGo / summary.totalTagihanBrutoRunning) * 100).toFixed(1)
       : '0,0';
 
   const subMenuTitle =
@@ -507,7 +623,7 @@ export function DashboardTab({
               ? 'Analisis grafik lingkaran untuk profit, ritase, tonase, claim susut aktif, dan arus uang jalan.'
               : subMenu === 'tagihan-pusat'
               ? 'Cetak dan ekspor invoice tagihan angkutan yang rapi untuk klien (tanpa data vendor maupun profit internal).'
-              : 'Take Profit mencatat keuntungan ritase yang sudah cair & lunas; Profit On The Go mencatat ritase yang masih berjalan.'}
+              : 'Profit berjalan hanya menghitung ritase yang sudah bongkar & SJ sudah lengkap. Profit sudah cair tersedia di menu tersendiri.'}
           </p>
         </div>
 
@@ -553,13 +669,53 @@ export function DashboardTab({
         />
       )}
 
-      {/* 5 Kartu Ringkasan Utama — Hanya tampil di Dashboard Utama (ringkasan) */}
+      {/* Peringatan Umur SJ & Piutang Macet */}
+      {subMenu === 'ringkasan' && (summary.sjTelatCount > 0 || summary.piutangMacetCount > 0) && (
+        <div className="no-print grid grid-cols-1 gap-3 md:grid-cols-2">
+          {summary.sjTelatCount > 0 && (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-700/70 bg-amber-950/40 px-4 py-3 text-xs text-amber-200">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+                <span>
+                  <strong className="text-amber-100">{summary.sjTelatCount} ritase</strong> SJ belum balik lebih dari 7 hari.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={onGoToUnreturnedSj}
+                className="shrink-0 font-semibold text-amber-100 underline hover:text-white"
+              >
+                Cek
+              </button>
+            </div>
+          )}
+          {summary.piutangMacetCount > 0 && (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-700/70 bg-rose-950/40 px-4 py-3 text-xs text-rose-200">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+                <span>
+                  <strong className="text-rose-100">{summary.piutangMacetCount} tagihan klien</strong> belum cair lebih dari 14 hari.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => onChangeSubMenu('tagihan-pusat')}
+                className="shrink-0 font-semibold text-rose-100 underline hover:text-white"
+              >
+                Tagih
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 4 Kartu Ringkasan Utama (Profit Sudah Cair dipindah ke menu terpisah) */}
       {subMenu === 'ringkasan' && (
-        <div className="no-print grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <div className="no-print grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-slate-400">
-                Piutang Tagihan Klien
+                Piutang Siap Tagih (SJ Lengkap)
               </span>
               <Receipt className="h-4 w-4 text-slate-500 shrink-0" />
             </div>
@@ -567,14 +723,19 @@ export function DashboardTab({
               {formatRp(summary.tagihanPusatBelumDibayar)}
             </div>
             <p className="mt-2 text-xs text-slate-400">
-              {summary.countPusatBelumDibayar} ritase menunggu pembayaran klien
+              {summary.countPusatBelumDibayar} ritase siap ditagih ke klien
             </p>
+            {summary.countPusatTertahanSj > 0 && (
+              <p className="mt-1 font-mono text-[11px] text-amber-300 tabular-nums">
+                Tertahan SJ: {summary.countPusatTertahanSj} ({formatRp(summary.tagihanPusatTertahanSj)})
+              </p>
+            )}
           </div>
 
           <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-slate-400">
-                Sisa Kewajiban ke Vendor
+                Kewajiban Vendor (SJ Lengkap)
               </span>
               <Wallet className="h-4 w-4 text-slate-500 shrink-0" />
             </div>
@@ -587,34 +748,20 @@ export function DashboardTab({
             </div>
             <p className="mt-2 text-xs text-slate-400">
               {summary.countVendorBelumLunas === 0
-                ? 'Semua tagihan vendor sudah lunas'
-                : `${summary.countVendorBelumLunas} ritase belum lunas (potong UJ)`}
+                ? 'Semua tagihan siap bayar sudah lunas'
+                : `${summary.countVendorBelumLunas} ritase siap bayar (potong UJ)`}
             </p>
-          </div>
-
-          <div className="rounded-xl border border-emerald-900/60 bg-slate-900 p-5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-emerald-300">
-                Take Profit (Sudah Cair)
-              </span>
-              <TrendingUp className="h-4 w-4 text-emerald-400 shrink-0" />
-            </div>
-            <div
-              className={`mt-3 font-mono text-xl font-bold tracking-tight tabular-nums ${
-                summary.takeProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'
-              }`}
-            >
-              {formatRp(summary.takeProfit)}
-            </div>
-            <p className="mt-2 text-xs text-slate-400 tabular-nums">
-              {summary.takeProfitCount} ritase sudah dibayar &amp; vendor lunas
-            </p>
+            {summary.countVendorTertahanSj > 0 && (
+              <p className="mt-1 font-mono text-[11px] text-rose-300 tabular-nums">
+                Tertahan SJ: {summary.countVendorTertahanSj} ({formatRp(summary.sisaVendorTertahanSj)})
+              </p>
+            )}
           </div>
 
           <div className="rounded-xl border border-sky-900/60 bg-slate-900 p-5">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-sky-300">
-                Profit On The Go (Berjalan)
+                Profit Berjalan (SJ Sudah Pulang)
               </span>
               <Clock3 className="h-4 w-4 text-sky-400 shrink-0" />
             </div>
@@ -625,10 +772,19 @@ export function DashboardTab({
             >
               {formatRp(summary.profitOnTheGo)}
             </div>
-            <div className="mt-2 flex flex-wrap items-center gap-x-1.5 text-xs text-slate-400 tabular-nums">
-              <span>{summary.profitOnTheGoCount} ritase proses</span>
-              <span aria-hidden="true">·</span>
-              <span>Margin {marginPersen.replace('.', ',')}%</span>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-xs text-slate-400 tabular-nums">
+              <span>
+                {summary.profitOnTheGoCount} ritase · Margin {marginPersen.replace('.', ',')}%
+              </span>
+              {onGoToProfitCair && (
+                <button
+                  type="button"
+                  onClick={onGoToProfitCair}
+                  className="font-semibold text-emerald-400 hover:underline whitespace-nowrap"
+                >
+                  Profit Cair →
+                </button>
+              )}
             </div>
           </div>
 
@@ -655,7 +811,11 @@ export function DashboardTab({
             </div>
             <div className="mt-2 flex items-center justify-between gap-2">
               <span className="text-xs text-slate-400">
-                {summary.sjBelumBalikCount === 0 ? 'Semua SJ lengkap' : 'Menunggu dokumen'}
+                {summary.sjBelumBalikCount === 0
+                  ? 'Semua SJ lengkap'
+                  : summary.sjTelatCount > 0
+                  ? `${summary.sjTelatCount} telat > 7 hari`
+                  : 'Menunggu dokumen'}
               </span>
               {summary.sjBelumBalikCount > 0 && (
                 <button
@@ -797,7 +957,7 @@ export function DashboardTab({
             <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
               <div className="grid grid-cols-2 gap-4 border-b border-slate-800 bg-slate-950/60 p-5 sm:grid-cols-4">
                 <div>
-                  <div className="text-xs text-slate-400">Sisa Tagihan Belum Lunas</div>
+                  <div className="text-xs text-slate-400">Siap Tagih (SJ Lengkap)</div>
                   <div
                     className={`mt-1 font-mono text-lg font-bold tabular-nums ${
                       activeVendorDetail.unpaidAmount === 0 ? 'text-emerald-400' : 'text-amber-400'
@@ -805,9 +965,14 @@ export function DashboardTab({
                   >
                     {formatRp(activeVendorDetail.unpaidAmount)}
                   </div>
+                  {activeVendorDetail.heldSjCount > 0 && (
+                    <div className="mt-0.5 font-mono text-[11px] text-rose-300 tabular-nums">
+                      Tertahan SJ: {activeVendorDetail.heldSjCount} ({formatRp(activeVendorDetail.heldSjAmount)})
+                    </div>
+                  )}
                 </div>
                 <div>
-                  <div className="text-xs text-slate-400">Ritase Belum Lunas</div>
+                  <div className="text-xs text-slate-400">Ritase Siap Bayar</div>
                   <div className="mt-1 font-mono text-lg font-bold text-slate-100 tabular-nums">
                     {activeVendorDetail.unpaidCount} / {activeVendorDetail.totalRitase}
                   </div>
@@ -920,8 +1085,39 @@ export function DashboardTab({
       {subMenu === 'tagihan-pusat' && (
         <div className="space-y-4">
           <div className="no-print rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4">
-            {/* Baris 1: Nama Klien, Nama Perusahaan Pengirim, Opsi Kolom Vendor */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {/* Baris 1: Pilih Master Klien, Nama Klien, Nama Pengirim, Rekening Tujuan */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {clients.length > 0 && (
+                <div>
+                  <label htmlFor="pusat-client-filter" className="block text-xs font-semibold text-slate-300">
+                    Pilih Klien (Master Klien)
+                  </label>
+                  <select
+                    id="pusat-client-filter"
+                    value={pusatClientFilter}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setPusatClientFilter(val);
+                      if (val !== 'all') {
+                        const found = clients.find((c) => c.id === val);
+                        if (found) {
+                          setClientName(found.name);
+                          if (found.paymentInfo) setClientPaymentInfo(found.paymentInfo);
+                        }
+                      }
+                    }}
+                    className="mt-1.5 w-full min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-medium text-slate-100"
+                  >
+                    <option value="all">Semua Klien</option>
+                    {clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div>
                 <label htmlFor="invoice-client-name" className="block text-xs font-semibold text-slate-300">
                   Kepada Yth. (Nama Perusahaan / Klien)
@@ -955,6 +1151,23 @@ export function DashboardTab({
                   }
                   placeholder="Smart Transportir"
                   className="mt-1.5 w-full min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="invoice-payment-info" className="block text-xs font-semibold text-slate-300">
+                  Rekening Tujuan Transfer (Punya Kita)
+                </label>
+                <input
+                  id="invoice-payment-info"
+                  type="text"
+                  value={clientPaymentInfo}
+                  onChange={(e) => setClientPaymentInfo(e.target.value)}
+                  onBlur={() =>
+                    onUpdateAppSettings?.({ defaultClientPaymentInfo: clientPaymentInfo.trim() })
+                  }
+                  placeholder="BCA 1234567890 a/n ..."
+                  className="mt-1.5 w-full min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                 />
               </div>
 
@@ -1052,8 +1265,8 @@ export function DashboardTab({
 
               <div className="flex flex-col justify-end rounded-lg border border-slate-800 bg-slate-950 px-4 py-2.5">
                 <div className="text-[11px] font-medium text-slate-400">
-                  Total Tagihan ({pusatBillingItems.length} Ritase ·{' '}
-                  {formatRibuan(pusatBillingTotals.totalTonase)} Kg)
+                  Dipilih {selectedPusatItems.length}/{pusatBillingItems.length} Ritase ·{' '}
+                  {formatRibuan(pusatBillingTotals.totalTonase)} Kg
                 </div>
                 <div className="font-mono text-lg font-bold text-slate-100 tabular-nums">
                   {formatRp(pusatBillingTotals.totalTagihanPusat)}
@@ -1101,26 +1314,52 @@ export function DashboardTab({
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3">
-              <button
-                type="button"
-                disabled={pusatBillingTotals.unpaidCount === 0}
-                onClick={() => {
-                  const unpaidIds = pusatBillingItems
-                    .filter((r) => r.pusatPaymentStatus === 'Belum Dibayar Pusat')
-                    .map((r) => r.id);
-                  onMarkMultiplePusatPaid(unpaidIds);
-                  onNotify(`${unpaidIds.length} tagihan ditandai Sudah Dibayar.`);
-                }}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-700 bg-emerald-950/70 px-3.5 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-900/60 disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
-              >
-                <CheckCircle2 className="h-4 w-4" />
-                Tandai Semua Sudah Dibayar ({pusatBillingTotals.unpaidCount})
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={pusatBillingTotals.unpaidCount === 0}
+                  onClick={() => {
+                    const unpaidIds = selectedPusatItems
+                      .filter((r) => r.pusatPaymentStatus === 'Belum Dibayar Pusat')
+                      .map((r) => r.id);
+                    const noNota = saveClientArchive('Sudah Dibayar');
+                    onMarkMultiplePusatPaid(unpaidIds);
+                    onNotify(
+                      noNota
+                        ? `${unpaidIds.length} tagihan ditandai Sudah Dibayar & diarsipkan (${noNota}).`
+                        : `${unpaidIds.length} tagihan ditandai Sudah Dibayar.`
+                    );
+                  }}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-700 bg-emerald-950/70 px-3.5 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-900/60 disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  Tandai Terpilih Dibayar ({pusatBillingTotals.unpaidCount})
+                </button>
+
+                {onAddNotaArchive && (
+                  <button
+                    type="button"
+                    disabled={selectedPusatItems.length === 0}
+                    onClick={() => {
+                      const noNota = saveClientArchive(
+                        pusatPayFilter === 'paid' ? 'Sudah Dibayar' : 'Diterbitkan / Belum Dibayar'
+                      );
+                      if (noNota) {
+                        onNotify(`Tagihan Klien disimpan ke Riwayat Arsip (${noNota}).`);
+                      }
+                    }}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-45 whitespace-nowrap"
+                  >
+                    <Archive className="h-3.5 w-3.5" />
+                    Simpan Arsip
+                  </button>
+                )}
+              </div>
 
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  disabled={pusatBillingItems.length === 0}
+                  disabled={selectedPusatItems.length === 0}
                   onClick={handleCopyPusatWa}
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-45 whitespace-nowrap"
                 >
@@ -1297,6 +1536,18 @@ export function DashboardTab({
                 <table className="print-table w-full border-collapse border border-slate-900 text-xs text-black">
                   <thead>
                     <tr className="bg-slate-200 font-bold text-black">
+                      <th className="no-print border border-slate-900 px-2 py-2 text-center w-9">
+                        <input
+                          type="checkbox"
+                          checked={
+                            pusatBillingItems.length > 0 &&
+                            selectedPusatItems.length === pusatBillingItems.length
+                          }
+                          onChange={toggleAllPusatSelection}
+                          aria-label="Pilih semua ritase tagihan"
+                          className="h-4 w-4 accent-blue-600"
+                        />
+                      </th>
                       <th className="border border-slate-900 px-2 py-2 text-center w-9">No</th>
                       <th className="border border-slate-900 px-2 py-2 text-center whitespace-nowrap">
                         Tanggal
@@ -1343,10 +1594,26 @@ export function DashboardTab({
                     {pusatBillingItems.map((r, idx) => {
                       const m = computeRitaseMetrics(r);
                       const isPusatPaid = r.pusatPaymentStatus === 'Sudah Dibayar Pusat';
+                      const isChecked = !excludedPusatIds.has(r.id);
+                      const displayNo = isChecked
+                        ? selectedPusatItems.findIndex((item) => item.id === r.id) + 1
+                        : idx + 1;
                       return (
-                        <tr key={r.id}>
+                        <tr
+                          key={r.id}
+                          className={!isChecked ? 'no-print opacity-45 bg-slate-100' : ''}
+                        >
+                          <td className="no-print border border-slate-900 px-2 py-1.5 text-center">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => togglePusatItemSelection(r.id)}
+                              aria-label={`Pilih ${r.nopol}`}
+                              className="h-4 w-4 accent-blue-600"
+                            />
+                          </td>
                           <td className="border border-slate-900 px-2 py-1.5 text-center font-mono tabular-nums">
-                            {idx + 1}
+                            {displayNo}
                           </td>
                           <td className="border border-slate-900 px-2 py-1.5 text-center font-mono whitespace-nowrap tabular-nums">
                             {formatTanggalPendek(r.tanggalMuat)}
@@ -1407,6 +1674,7 @@ export function DashboardTab({
                       );
                     })}
                     <tr className="print-row-highlight bg-slate-200 font-bold text-black">
+                      <td className="no-print border border-slate-900 px-2 py-2"></td>
                       <td
                         colSpan={7 + (showVendorColumn ? 1 : 0)}
                         className="border border-slate-900 px-3 py-2 text-right"
@@ -1436,6 +1704,13 @@ export function DashboardTab({
                     </tr>
                   </tbody>
                 </table>
+              </div>
+            )}
+
+            {clientPaymentInfo.trim() && (
+              <div className="mt-5 border-t border-slate-400 pt-3 text-xs text-black sm:text-sm">
+                <div className="font-bold">Pembayaran dapat ditransfer ke rekening berikut:</div>
+                <div className="mt-0.5 font-mono">{clientPaymentInfo.trim()}</div>
               </div>
             )}
           </div>

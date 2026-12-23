@@ -3,7 +3,9 @@ import { SEED_BROKER_DATA } from '../data/seedData';
 import {
   AppSettings,
   BrokerDatabase,
+  Client,
   NotaAdjustment,
+  NotaArchiveRecord,
   Ritase,
   RitasePhoto,
   SjPhotoCategory,
@@ -19,8 +21,10 @@ const SETTINGS_STORAGE_KEY = 'smarttransportir_settings_v1';
 export interface MergeRestoreSummary {
   addedVendors: number;
   updatedVendors: number;
+  addedClients: number;
   addedRitase: number;
   updatedRitase: number;
+  addedArchives: number;
   addedPhotos: number;
 }
 
@@ -103,6 +107,7 @@ function migrateLegacyRitase(raw: Record<string, unknown>): Ritase {
     id: sanitizeId(raw.id, 'rit'),
     tanggalMuat: clampStr(raw.tanggalMuat, 32, getTodayIso()),
     vendorId: sanitizeId(raw.vendorId, 'vnd'),
+    clientId: raw.clientId ? sanitizeId(raw.clientId, 'cln') : undefined,
     nopol: clampStr(raw.nopol, 40, '-'),
     namaSopir: clampStr(raw.namaSopir, 120, '-'),
     jenisMuatan: clampStr(raw.jenisMuatan, 120, 'Barang Curah'),
@@ -156,15 +161,17 @@ function loadLocalDatabase(): BrokerDatabase {
     if (Array.isArray(parsed.vendors) && Array.isArray(parsed.ritase)) {
       return {
         vendors: parsed.vendors,
+        clients: Array.isArray(parsed.clients) ? parsed.clients : [],
         ritase: parsed.ritase.map((item) =>
           migrateLegacyRitase(item as unknown as Record<string, unknown>)
         ),
         notaAdjustments: parsed.notaAdjustments || {},
+        notaArchives: Array.isArray(parsed.notaArchives) ? parsed.notaArchives : [],
       };
     }
-    return SEED_BROKER_DATA;
+    return { ...SEED_BROKER_DATA, clients: [], notaArchives: [] };
   } catch {
-    return SEED_BROKER_DATA;
+    return { ...SEED_BROKER_DATA, clients: [], notaArchives: [] };
   }
 }
 
@@ -182,15 +189,28 @@ function loadLocalPhotos(): Record<string, RitasePhoto[]> {
 function loadLocalSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
-    if (!raw) return { companyName: 'Smart Transportir', defaultClientName: '' };
+    if (!raw) {
+      return {
+        companyName: 'Smart Transportir',
+        defaultClientName: '',
+        defaultClientPaymentInfo: '',
+      };
+    }
     const parsed = JSON.parse(raw) as AppSettings;
     return {
       companyName: parsed.companyName ?? 'Smart Transportir',
       defaultClientName: parsed.defaultClientName ?? '',
+      defaultClientPaymentInfo: parsed.defaultClientPaymentInfo ?? '',
       preferredPrinter: parsed.preferredPrinter ?? '',
+      lastBackupAt: parsed.lastBackupAt,
+      lastDataChangedAt: parsed.lastDataChangedAt,
     };
   } catch {
-    return { companyName: 'Smart Transportir', defaultClientName: '' };
+    return {
+      companyName: 'Smart Transportir',
+      defaultClientName: '',
+      defaultClientPaymentInfo: '',
+    };
   }
 }
 
@@ -243,6 +263,14 @@ export function useTransportStore() {
     }
   }, [appSettings]);
 
+  const touchDataChanged = useCallback(() => {
+    setAppSettings((prev) => ({ ...prev, lastDataChangedAt: new Date().toISOString() }));
+  }, []);
+
+  const markBackupCompleted = useCallback(() => {
+    setAppSettings((prev) => ({ ...prev, lastBackupAt: new Date().toISOString() }));
+  }, []);
+
   const addVendor = (payload: Omit<Vendor, 'id' | 'createdAt'>) => {
     const newVendor: Vendor = {
       ...payload,
@@ -258,6 +286,7 @@ export function useTransportStore() {
       ...prev,
       vendors: [newVendor, ...prev.vendors],
     }));
+    touchDataChanged();
     return newVendor;
   };
 
@@ -266,6 +295,7 @@ export function useTransportStore() {
       ...prev,
       vendors: prev.vendors.map((v) => (v.id === id ? { ...v, ...payload } : v)),
     }));
+    touchDataChanged();
   };
 
   const deleteVendor = (id: string) => {
@@ -273,6 +303,75 @@ export function useTransportStore() {
       ...prev,
       vendors: prev.vendors.filter((v) => v.id !== id),
     }));
+    touchDataChanged();
+  };
+
+  const addClient = (payload: Omit<Client, 'id' | 'createdAt'>) => {
+    const newClient: Client = {
+      id: generateId('cln'),
+      name: clampStr(payload.name, 150, 'Klien'),
+      paymentInfo: payload.paymentInfo ? clampStr(payload.paymentInfo, 300) : '',
+      contactPerson: payload.contactPerson ? clampStr(payload.contactPerson, 120) : '',
+      notes: payload.notes ? clampStr(payload.notes, 500) : '',
+      createdAt: getTodayIso(),
+    };
+
+    setDb((prev) => ({
+      ...prev,
+      clients: [newClient, ...(prev.clients || [])],
+    }));
+    touchDataChanged();
+    return newClient;
+  };
+
+  const updateClient = (id: string, payload: Omit<Client, 'id' | 'createdAt'>) => {
+    setDb((prev) => ({
+      ...prev,
+      clients: (prev.clients || []).map((c) =>
+        c.id === id
+          ? {
+              ...c,
+              name: clampStr(payload.name, 150, 'Klien'),
+              paymentInfo: payload.paymentInfo ? clampStr(payload.paymentInfo, 300) : '',
+              contactPerson: payload.contactPerson ? clampStr(payload.contactPerson, 120) : '',
+              notes: payload.notes ? clampStr(payload.notes, 500) : '',
+            }
+          : c
+      ),
+    }));
+    touchDataChanged();
+  };
+
+  const deleteClient = (id: string) => {
+    setDb((prev) => ({
+      ...prev,
+      clients: (prev.clients || []).filter((c) => c.id !== id),
+    }));
+    touchDataChanged();
+  };
+
+  const addNotaArchive = (
+    payload: Omit<NotaArchiveRecord, 'id' | 'createdAt'>
+  ): NotaArchiveRecord => {
+    const record: NotaArchiveRecord = {
+      ...payload,
+      id: generateId('arc'),
+      createdAt: new Date().toISOString(),
+    };
+    setDb((prev) => ({
+      ...prev,
+      notaArchives: [record, ...(prev.notaArchives || [])],
+    }));
+    touchDataChanged();
+    return record;
+  };
+
+  const deleteNotaArchive = (id: string) => {
+    setDb((prev) => ({
+      ...prev,
+      notaArchives: (prev.notaArchives || []).filter((a) => a.id !== id),
+    }));
+    touchDataChanged();
   };
 
   const addRitase = (payload: Omit<Ritase, 'id' | 'createdAt' | 'updatedAt'>) => {
@@ -292,6 +391,7 @@ export function useTransportStore() {
       ...prev,
       ritase: [newRitase, ...prev.ritase],
     }));
+    touchDataChanged();
     return newRitase;
   };
 
@@ -319,6 +419,7 @@ export function useTransportStore() {
         };
       }),
     }));
+    touchDataChanged();
   };
 
   const updateRitaseTimbangan = (
@@ -453,6 +554,7 @@ export function useTransportStore() {
         [key]: adj,
       },
     }));
+    touchDataChanged();
   };
 
   const updateAppSettings = useCallback((patch: Partial<AppSettings>) => {
@@ -618,6 +720,49 @@ export function useTransportStore() {
       }
     }
 
+    // 1b. Deduplicate Clients
+    const normalizedClients: Client[] = (incomingDb.clients || []).map((c) => ({
+      id: sanitizeId(c.id, 'cln'),
+      name: clampStr(c.name, 150, 'Klien'),
+      paymentInfo: c.paymentInfo ? clampStr(c.paymentInfo, 300) : '',
+      contactPerson: c.contactPerson ? clampStr(c.contactPerson, 120) : '',
+      notes: c.notes ? clampStr(c.notes, 500) : '',
+      createdAt: clampStr(c.createdAt, 32, getTodayIso()),
+    }));
+    const nextClients = [...(db.clients || [])];
+    const clientIdxById = new Map<string, number>();
+    const clientIdxByName = new Map<string, number>();
+    nextClients.forEach((c, idx) => {
+      clientIdxById.set(c.id, idx);
+      const nk = normalizeTextKey(c.name);
+      if (nk) clientIdxByName.set(nk, idx);
+    });
+    const clientIdRemap = new Map<string, string>();
+    let addedClients = 0;
+
+    for (const c of normalizedClients) {
+      const nk = normalizeTextKey(c.name);
+      let existingIdx = clientIdxById.get(c.id);
+      if (existingIdx === undefined && nk) existingIdx = clientIdxByName.get(nk);
+      if (existingIdx !== undefined) {
+        const current = nextClients[existingIdx];
+        clientIdRemap.set(c.id, current.id);
+        nextClients[existingIdx] = {
+          ...current,
+          paymentInfo: c.paymentInfo || current.paymentInfo,
+          contactPerson: c.contactPerson || current.contactPerson,
+          notes: c.notes || current.notes,
+        };
+      } else {
+        const idx = nextClients.length;
+        nextClients.push(c);
+        clientIdxById.set(c.id, idx);
+        if (nk) clientIdxByName.set(nk, idx);
+        clientIdRemap.set(c.id, c.id);
+        addedClients += 1;
+      }
+    }
+
     // Build vendor name lookup across merged vendors & incoming vendors
     const finalVendorNameMap = new Map<string, string>();
     nextVendors.forEach((v) => finalVendorNameMap.set(v.id, v.name));
@@ -640,9 +785,11 @@ export function useTransportStore() {
 
     for (const r of normalizedRitase) {
       const mappedVendorId = vendorIdRemap.get(r.vendorId) || r.vendorId;
+      const mappedClientId = r.clientId ? clientIdRemap.get(r.clientId) || r.clientId : undefined;
       const candidate: Ritase = {
         ...r,
         vendorId: mappedVendorId,
+        clientId: mappedClientId,
       };
       const fp = buildRitaseFingerprint(candidate, finalVendorNameMap);
 
@@ -748,18 +895,35 @@ export function useTransportStore() {
       };
     });
 
+    // 3b. Merge Nota Archives
+    const nextArchives: NotaArchiveRecord[] = [...(db.notaArchives || [])];
+    const archiveIds = new Set(nextArchives.map((a) => a.id));
+    let addedArchives = 0;
+    for (const arch of incomingDb.notaArchives || []) {
+      if (!arch || !arch.id || archiveIds.has(arch.id)) continue;
+      archiveIds.add(arch.id);
+      nextArchives.push(arch);
+      addedArchives += 1;
+    }
+    nextArchives.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
     setDb({
       vendors: nextVendors,
+      clients: nextClients,
       ritase: syncedRitase,
       notaAdjustments: nextAdj,
+      notaArchives: nextArchives,
     });
     setLocalPhotosMap(nextPhotosMap);
+    touchDataChanged();
 
     return {
       addedVendors,
       updatedVendors,
+      addedClients,
       addedRitase,
       updatedRitase,
+      addedArchives,
       addedPhotos,
     };
   };
@@ -772,10 +936,15 @@ export function useTransportStore() {
       ...v,
       id: sanitizeId(v.id, 'vnd'),
     }));
+    const normalizedClients = (nextDb.clients || []).map((c) => ({
+      ...c,
+      id: sanitizeId(c.id, 'cln'),
+    }));
     const normalizedRitase = (nextDb.ritase || []).map((item) =>
       migrateLegacyRitase(item as unknown as Record<string, unknown>)
     );
     const normalizedAdj = nextDb.notaAdjustments || {};
+    const normalizedArchives = Array.isArray(nextDb.notaArchives) ? nextDb.notaArchives : [];
 
     if (nextPhotos && typeof nextPhotos === 'object') {
       const cleanPhotos: Record<string, RitasePhoto[]> = {};
@@ -808,26 +977,35 @@ export function useTransportStore() {
       });
       setDb({
         vendors: normalizedVendors,
+        clients: normalizedClients,
         ritase: ritaseWithCounts,
         notaAdjustments: normalizedAdj,
+        notaArchives: normalizedArchives,
       });
+      touchDataChanged();
       return;
     }
 
     setDb({
       vendors: normalizedVendors,
+      clients: normalizedClients,
       ritase: normalizedRitase,
       notaAdjustments: normalizedAdj,
+      notaArchives: normalizedArchives,
     });
+    touchDataChanged();
   };
 
   const clearAllData = () => {
     setDb({
       vendors: [],
+      clients: [],
       ritase: [],
       notaAdjustments: {},
+      notaArchives: [],
     });
     setLocalPhotosMap({});
+    touchDataChanged();
   };
 
   const resetSampleData = () => {
@@ -840,12 +1018,18 @@ export function useTransportStore() {
     localPhotosMap,
     appSettings,
     updateAppSettings,
+    markBackupCompleted,
     loadPhotosForRitase,
     addRitasePhotos,
     deleteRitasePhoto,
     addVendor,
     updateVendor,
     deleteVendor,
+    addClient,
+    updateClient,
+    deleteClient,
+    addNotaArchive,
+    deleteNotaArchive,
     addRitase,
     updateRitase,
     updateRitaseTimbangan,

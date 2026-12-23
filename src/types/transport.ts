@@ -1,10 +1,13 @@
 export type MainMenuId =
   | 'dashboard'
+  | 'profit-cair'
   | 'tambah-ritase'
   | 'daftar-ritase'
   | 'ritase-selesai'
   | 'nota'
-  | 'vendor';
+  | 'arsip-nota'
+  | 'vendor'
+  | 'klien';
 
 export type DashboardSubMenu = 'ringkasan' | 'analitik' | 'per-vendor' | 'tagihan-pusat';
 
@@ -29,12 +32,61 @@ export interface Vendor {
   createdAt: string;
 }
 
+export interface Client {
+  id: string;
+  name: string;
+  paymentInfo?: string;
+  contactPerson?: string;
+  notes?: string;
+  createdAt: string;
+}
+
+export type NotaArchiveType = 'vendor' | 'klien';
+
+export interface NotaArchiveItem {
+  ritaseId: string;
+  tanggalMuat: string;
+  nopol: string;
+  namaSopir: string;
+  vendorName?: string;
+  jenisMuatan: string;
+  lokasiMuat: string;
+  lokasiBongkar: string;
+  beratBongkarKg: number;
+  tarifPerKg: number;
+  ongkosBruto: number;
+  uangJalan: number;
+  biayaKartuGto?: number;
+  claimSusutRp?: number;
+}
+
+export interface NotaArchiveRecord {
+  id: string;
+  nomorNota: string;
+  type: NotaArchiveType;
+  partyId: string;
+  partyName: string;
+  partyPaymentInfo: string;
+  periodeLabel: string;
+  statusLabel: string;
+  createdAt: string;
+  totalRitase: number;
+  totalTonaseKg: number;
+  totalBruto: number;
+  totalUangJalan: number;
+  totalGto: number;
+  totalClaim: number;
+  totalBersih: number;
+  items: NotaArchiveItem[];
+}
+
 export type SjPhotoCategory = 'muat' | 'bongkar';
 
 export interface Ritase {
   id: string;
   tanggalMuat: string; // YYYY-MM-DD
   vendorId: string;
+  clientId?: string;
   nopol: string;
   namaSopir: string;
   jenisMuatan: string;
@@ -75,7 +127,10 @@ export interface RitasePhoto {
 export interface AppSettings {
   companyName?: string;
   defaultClientName?: string;
+  defaultClientPaymentInfo?: string;
   preferredPrinter?: string;
+  lastBackupAt?: string;
+  lastDataChangedAt?: string;
 }
 
 export interface NotaAdjustment {
@@ -86,8 +141,10 @@ export interface NotaAdjustment {
 
 export interface BrokerDatabase {
   vendors: Vendor[];
+  clients?: Client[];
   ritase: Ritase[];
   notaAdjustments?: Record<string, NotaAdjustment>;
+  notaArchives?: NotaArchiveRecord[];
 }
 
 export interface RitaseMetrics {

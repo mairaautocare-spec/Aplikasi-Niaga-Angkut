@@ -168,21 +168,29 @@ export function computeRitaseClaimInfo(
 }
 
 /**
- * Take Profit = Ritase sudah selesai bongkar, pembayaran ke vendor LUNAS,
- * dan pembayaran tagihan dari klien/pusat sudah diterima.
+ * Take Profit (Profit Sudah Cair) = Ritase sudah selesai bongkar, SJ & tiket timbang lengkap,
+ * pembayaran ke vendor LUNAS, dan pembayaran tagihan dari klien/pusat sudah diterima.
  */
 export function isRitaseTakeProfit(r: Ritase): boolean {
+  return isRitaseSelesaiPenuh(r);
+}
+
+/**
+ * Profit Berjalan = Sudah bongkar & SJ sudah lengkap, tetapi belum cair penuh
+ * (masih ada pembayaran vendor atau klien yang belum selesai).
+ */
+export function isRitaseProfitBerjalan(r: Ritase): boolean {
   const m = computeRitaseMetrics(r);
   return (
     m.isSelesaiBongkar &&
-    r.vendorPaymentStatus === 'Lunas' &&
-    r.pusatPaymentStatus === 'Sudah Dibayar Pusat'
+    r.docStatus === 'SJ & Tiket Timbang Lengkap' &&
+    !isRitaseSelesaiPenuh(r)
   );
 }
 
 /**
  * Ritase Selesai Penuh = Sudah bongkar + Dokumen SJ Lengkap + Vendor Lunas + Tagihan Sudah Dibayar.
- * Ritase yang memenuhi semua syarat ini otomatis masuk ke menu "Ritase Selesai".
+ * Ritase yang memenuhi semua syarat ini otomatis masuk ke menu "Ritase Selesai" & "Profit Sudah Cair".
  */
 export function isRitaseSelesaiPenuh(r: Ritase): boolean {
   const m = computeRitaseMetrics(r);
@@ -243,6 +251,18 @@ export function getTodayIso(): string {
 
 export function getCurrentMonthIso(): string {
   return getTodayIso().slice(0, 7);
+}
+
+export function getDaysSince(isoDate: string): number {
+  if (!isoDate) return 0;
+  const datePart = isoDate.slice(0, 10);
+  const todayPart = getTodayIso();
+  const [y1, m1, d1] = datePart.split('-').map(Number);
+  const [y2, m2, d2] = todayPart.split('-').map(Number);
+  if (!y1 || !m1 || !d1 || !y2 || !m2 || !d2) return 0;
+  const t1 = Date.UTC(y1, m1 - 1, d1);
+  const t2 = Date.UTC(y2, m2 - 1, d2);
+  return Math.max(0, Math.floor((t2 - t1) / 86400000));
 }
 
 export function generateId(prefix: string): string {

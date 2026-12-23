@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  Client,
   DocStatus,
   PusatPaymentStatus,
   Ritase,
@@ -31,8 +32,10 @@ import {
 
 interface TambahRitaseViewProps {
   vendors: Vendor[];
+  clients?: Client[];
   ritase: Ritase[];
   editingRitase: Ritase | null;
+  duplicatingRitase?: Ritase | null;
   onAddRitase: (payload: Omit<Ritase, 'id' | 'createdAt' | 'updatedAt'>) => Ritase | void;
   onUpdateRitase: (id: string, payload: Omit<Ritase, 'id' | 'createdAt' | 'updatedAt'>) => void;
   onAddRitasePhotos?: (
@@ -49,18 +52,22 @@ interface TambahRitaseViewProps {
 }
 
 const COMMODITY_PRESETS = [
-  'Gandum Curah',
-  'Jagung Pipil',
-  'Kedelai Impor',
-  'Beras Medium',
+  'Pakan Ayam',
+  'Pakan Ikan',
   'Bungkil Kedelai (SBM)',
-  'Dedak / Bekatul',
-  'Tapioka / Gaplek',
+  'Gandum',
+  'Tepung',
+  'Polar',
+  'Beras',
+  'Jagung',
 ];
+
+const UJ_PRESETS = [4000000, 8000000];
 
 interface RitaseFormState {
   tanggalMuat: string;
   vendorId: string;
+  clientId: string;
   nopol: string;
   namaSopir: string;
   jenisMuatan: string;
@@ -89,13 +96,14 @@ function parseToleransiValue(raw: unknown): number {
   return 0.3;
 }
 
-function createInitialFormState(defaultVendorId: string): RitaseFormState {
+function createInitialFormState(defaultVendorId: string, defaultClientId = ''): RitaseFormState {
   return {
     tanggalMuat: getTodayIso(),
     vendorId: defaultVendorId,
+    clientId: defaultClientId,
     nopol: '',
     namaSopir: '',
-    jenisMuatan: 'Gandum Curah',
+    jenisMuatan: '',
     lokasiMuat: '',
     lokasiBongkar: '',
     beratMuatKg: '',
@@ -123,8 +131,10 @@ interface PendingSjFile {
 
 export function TambahRitaseView({
   vendors,
+  clients = [],
   ritase,
   editingRitase,
+  duplicatingRitase,
   onAddRitase,
   onUpdateRitase,
   onAddRitasePhotos,
@@ -135,7 +145,7 @@ export function TambahRitaseView({
   onNotify,
 }: TambahRitaseViewProps) {
   const [form, setForm] = useState<RitaseFormState>(() =>
-    createInitialFormState(vendors[0]?.id || '')
+    createInitialFormState(vendors[0]?.id || '', clients[0]?.id || '')
   );
   const [pendingMuatFiles, setPendingMuatFiles] = useState<PendingSjFile[]>([]);
   const [pendingBongkarFiles, setPendingBongkarFiles] = useState<PendingSjFile[]>([]);
@@ -196,6 +206,7 @@ export function TambahRitaseView({
       setForm({
         tanggalMuat: editingRitase.tanggalMuat,
         vendorId: editingRitase.vendorId,
+        clientId: editingRitase.clientId || '',
         nopol: editingRitase.nopol,
         namaSopir: editingRitase.namaSopir,
         jenisMuatan: editingRitase.jenisMuatan,
@@ -237,13 +248,54 @@ export function TambahRitaseView({
         vendorPaymentStatus: editingRitase.vendorPaymentStatus,
         pusatPaymentStatus: editingRitase.pusatPaymentStatus,
       });
+    } else if (duplicatingRitase) {
+      setForm({
+        tanggalMuat: getTodayIso(),
+        vendorId: duplicatingRitase.vendorId,
+        clientId: duplicatingRitase.clientId || '',
+        nopol: '',
+        namaSopir: '',
+        jenisMuatan: duplicatingRitase.jenisMuatan,
+        lokasiMuat: duplicatingRitase.lokasiMuat,
+        lokasiBongkar: duplicatingRitase.lokasiBongkar,
+        beratMuatKg: '',
+        beratBongkarKg: '',
+        hargaPusatPerKg: String(duplicatingRitase.hargaPusatPerKg),
+        hargaJualVendorPerKg: String(duplicatingRitase.hargaJualVendorPerKg),
+        uangJalan: String(duplicatingRitase.uangJalan),
+        sumberUangJalan:
+          duplicatingRitase.sumberUangJalan === 'Pusat' ? 'Pusat' : 'Broker',
+        ujPusatMode:
+          duplicatingRitase.sumberUangJalan === 'Pusat' &&
+          (duplicatingRitase.ujPusatMode === 'Di Hold Broker' ||
+            (duplicatingRitase.uangJalanHoldBroker || 0) > 0)
+            ? 'Di Hold Broker'
+            : 'Transfer ke Vendor',
+        uangJalanHoldBroker:
+          duplicatingRitase.sumberUangJalan === 'Pusat'
+            ? String(duplicatingRitase.uangJalanHoldBroker || 0)
+            : '0',
+        biayaKartuGto:
+          (duplicatingRitase.biayaKartuGto || 0) > 0
+            ? String(duplicatingRitase.biayaKartuGto)
+            : '',
+        toleransiSusutPersen: String(parseToleransiValue(duplicatingRitase.toleransiSusutPersen)),
+        hargaClaimSusutPerKg:
+          (duplicatingRitase.hargaClaimSusutPerKg || 0) > 0
+            ? String(duplicatingRitase.hargaClaimSusutPerKg)
+            : '',
+        docStatus: 'SJ & Tiket Timbang Belum Balik',
+        vendorPaymentStatus: 'Belum Lunas',
+        pusatPaymentStatus: 'Belum Dibayar Pusat',
+      });
     } else {
       setForm((prev) => ({
-        ...createInitialFormState(vendors[0]?.id || ''),
+        ...createInitialFormState(vendors[0]?.id || '', clients[0]?.id || ''),
         vendorId: prev.vendorId || vendors[0]?.id || '',
+        clientId: prev.clientId || clients[0]?.id || '',
       }));
     }
-  }, [editingRitase, vendors]);
+  }, [editingRitase, duplicatingRitase, vendors, clients]);
 
   const vendorFleetSuggestions = useMemo(() => {
     const relevant = ritase.filter((r) => !form.vendorId || r.vendorId === form.vendorId);
@@ -422,12 +474,13 @@ export function TambahRitaseView({
       return;
     }
     if (
+      !form.jenisMuatan.trim() ||
       !form.nopol.trim() ||
       !form.namaSopir.trim() ||
       !form.lokasiMuat.trim() ||
       !form.lokasiBongkar.trim()
     ) {
-      onNotify('Lengkapi Nopol, Nama Sopir, Lokasi Muat, dan Lokasi Bongkar.');
+      onNotify('Lengkapi Jenis Muatan, Nopol, Nama Sopir, Lokasi Muat, dan Lokasi Bongkar.');
       return;
     }
 
@@ -444,9 +497,10 @@ export function TambahRitaseView({
     const payload: Omit<Ritase, 'id' | 'createdAt' | 'updatedAt'> = {
       tanggalMuat: form.tanggalMuat || getTodayIso(),
       vendorId: form.vendorId,
+      clientId: form.clientId || undefined,
       nopol: form.nopol.trim().toUpperCase(),
       namaSopir: form.namaSopir.trim(),
-      jenisMuatan: form.jenisMuatan.trim() || 'Barang Curah',
+      jenisMuatan: form.jenisMuatan.trim(),
       lokasiMuat: form.lokasiMuat.trim(),
       lokasiBongkar: form.lokasiBongkar.trim(),
       beratMuatKg: Math.max(0, Number(form.beratMuatKg) || 0),
@@ -502,7 +556,7 @@ export function TambahRitaseView({
     }
 
     clearPendingPhotos();
-    setForm(createInitialFormState(form.vendorId));
+    setForm(createInitialFormState(form.vendorId, form.clientId));
     if (openPhotosAfter && created && onOpenSjPhotos) {
       onOpenSjPhotos(created);
     }
@@ -541,6 +595,22 @@ export function TambahRitaseView({
           Lihat Daftar Ritase
         </button>
       </div>
+
+      {duplicatingRitase && !editingRitase && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-700/60 bg-blue-950/40 px-4 py-3 text-xs text-blue-200">
+          <span>
+            Mode <strong className="text-blue-100">Duplikat Ritase</strong> dari{' '}
+            <strong className="font-mono text-blue-100">{duplicatingRitase.nopol}</strong> ({duplicatingRitase.jenisMuatan}). Tinggal isi <strong className="text-blue-100">Nopol, Sopir, dan Berat</strong> lalu simpan.
+          </span>
+          <button
+            type="button"
+            onClick={onCancelEdit}
+            className="rounded-lg border border-blue-600/60 bg-blue-900/50 px-2.5 py-1 font-semibold text-blue-100 hover:bg-blue-800/60"
+          >
+            Batal Duplikat
+          </button>
+        </div>
+      )}
 
       {vendors.length === 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-700/60 bg-amber-950/40 px-4 py-3 text-xs text-amber-200">
@@ -594,7 +664,28 @@ export function TambahRitaseView({
             </select>
           </div>
 
-          <div>
+          {clients.length > 0 && (
+            <div className="sm:col-span-2 lg:col-span-3">
+              <label htmlFor="rit-klien" className="block text-xs font-semibold text-slate-300">
+                Klien / Perusahaan Pemberi Muatan
+              </label>
+              <select
+                id="rit-klien"
+                value={form.clientId}
+                onChange={(e) => setForm((p) => ({ ...p, clientId: e.target.value }))}
+                className="mt-1.5 w-full sm:max-w-md min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                <option value="">-- Klien Umum / Default --</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="sm:col-span-2 lg:col-span-1">
             <label htmlFor="rit-muatan" className="block text-xs font-semibold text-slate-300">
               Jenis Muatan <span className="text-rose-400">*</span>
             </label>
@@ -605,7 +696,7 @@ export function TambahRitaseView({
               required
               value={form.jenisMuatan}
               onChange={(e) => setForm((p) => ({ ...p, jenisMuatan: e.target.value }))}
-              placeholder="Gandum, Jagung, Kedelai..."
+              placeholder="Pilih tombol atau ketik muatan..."
               className="mt-1.5 w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             />
             <datalist id="commodity-presets">
@@ -613,6 +704,31 @@ export function TambahRitaseView({
                 <option key={item} value={item} />
               ))}
             </datalist>
+          </div>
+
+          <div className="sm:col-span-2 lg:col-span-3 rounded-lg border border-slate-800 bg-slate-950/70 px-3.5 py-2.5">
+            <div className="text-[11px] font-medium text-slate-400">
+              Pilih cepat Jenis Muatan:
+            </div>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {COMMODITY_PRESETS.map((item) => {
+                const active = form.jenisMuatan.trim().toLowerCase() === item.toLowerCase();
+                return (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => setForm((p) => ({ ...p, jenisMuatan: item }))}
+                    className={`min-h-[30px] rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                      active
+                        ? 'border-blue-500 bg-blue-600 text-white'
+                        : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-blue-500 hover:bg-blue-950/60 hover:text-blue-300'
+                    }`}
+                  >
+                    {item}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {vendorFleetSuggestions.pairs.length > 0 && (
@@ -865,6 +981,32 @@ export function TambahRitaseView({
                 onChange={(e) => setForm((p) => ({ ...p, uangJalan: e.target.value }))}
                 className="mt-1.5 w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               />
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {UJ_PRESETS.map((amt) => {
+                  const active = (Number(form.uangJalan) || 0) === amt;
+                  return (
+                    <button
+                      key={amt}
+                      type="button"
+                      onClick={() => setForm((p) => ({ ...p, uangJalan: String(amt) }))}
+                      className={`min-h-[30px] rounded-md border px-2.5 py-1 font-mono text-xs font-semibold tabular-nums transition-colors ${
+                        active
+                          ? 'border-blue-500 bg-blue-600 text-white'
+                          : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-blue-500 hover:bg-blue-950/60 hover:text-blue-300'
+                      }`}
+                    >
+                      {formatRp(amt)}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setForm((p) => ({ ...p, uangJalan: '0' }))}
+                  className="min-h-[30px] rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                >
+                  Reset 0
+                </button>
+              </div>
             </div>
 
             <div className="sm:col-span-1 lg:col-span-2">

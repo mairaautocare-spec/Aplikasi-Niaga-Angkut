@@ -11,6 +11,57 @@ export type MainMenuId =
 
 export type DashboardSubMenu = 'ringkasan' | 'analitik' | 'per-vendor' | 'tagihan-pusat';
 
+export interface DaftarRitaseFilters {
+  searchQuery: string;
+  vendorFilter: string;
+  timbanganFilter: 'all' | 'pending' | 'done';
+  sjFilter: 'all' | 'belum' | 'lengkap';
+  statusFilter: 'all' | 'unpaid' | 'paid';
+  pusatFilter: 'all' | 'unpaid' | 'paid';
+}
+
+export interface NotaVendorFilters {
+  vendorId: string;
+  dateFrom: string;
+  dateTo: string;
+  statusFilter: 'unpaid' | 'paid' | 'all';
+  excludedByVendor: Record<string, string[]>;
+}
+
+export interface DashboardFilters {
+  selectedMonth: string;
+  selectedVendorId: string;
+  pusatVendorFilter: string;
+  pusatClientFilter: string;
+  pusatPayFilter: 'unpaid' | 'paid' | 'all';
+  pusatDateFrom: string;
+  pusatDateTo: string;
+  excludedPusatByKey: Record<string, string[]>;
+}
+
+export interface AnalitikFilters {
+  granularity: 'weekly' | 'monthly' | 'yearly';
+  sortMetric:
+    | 'time-asc'
+    | 'time-desc'
+    | 'profit-desc'
+    | 'ritase-desc'
+    | 'tonase-desc'
+    | 'claim-desc';
+  vendorFilter: string;
+  commodityFilter: string;
+  statusScope: 'all' | 'selesai';
+  dateFrom: string;
+  dateTo: string;
+}
+
+export interface ProfitCairFilters {
+  selectedMonth: string;
+  vendorFilter: string;
+  dateFrom: string;
+  dateTo: string;
+}
+
 export type DocStatus = 'SJ & Tiket Timbang Belum Balik' | 'SJ & Tiket Timbang Lengkap';
 
 export type VendorPaymentStatus = 'Belum Lunas' | 'Lunas';
@@ -124,6 +175,56 @@ export interface RitasePhoto {
   createdAt: string;
 }
 
+export type ThemeMode = 'light' | 'dark';
+
+export type ThemeAccentId =
+  | 'teal'
+  | 'navy'
+  | 'charcoal'
+  | 'burgundy'
+  | 'indigo'
+  | 'bronze'
+  | 'sage'
+  | 'sapphire'
+  | 'plum'
+  | 'terracotta'
+  | 'rose'
+  | 'steel';
+
+export type ThemeBgCategory = 'solid' | 'gradient' | 'pattern';
+
+export type ThemeBgId =
+  // Solid Light (4)
+  | 'alabaster'
+  | 'paper'
+  | 'sand'
+  | 'mist'
+  // Solid Dark (4)
+  | 'obsidian'
+  | 'carbon'
+  | 'espresso'
+  | 'pine'
+  // Gradient Light (4)
+  | 'dawn-teal'
+  | 'morning-sky'
+  | 'warm-champagne'
+  | 'pearl-lavender'
+  // Gradient Dark (4)
+  | 'aurora-emerald'
+  | 'midnight-graphite'
+  | 'velvet-burgundy'
+  | 'nebula-indigo'
+  // Pattern Light (4)
+  | 'dots'
+  | 'grid'
+  | 'diagonal'
+  | 'topo'
+  // Pattern Dark (4)
+  | 'dots-dark'
+  | 'grid-dark'
+  | 'diagonal-dark'
+  | 'topo-dark';
+
 export interface AppSettings {
   companyName?: string;
   defaultClientName?: string;
@@ -131,6 +232,9 @@ export interface AppSettings {
   preferredPrinter?: string;
   lastBackupAt?: string;
   lastDataChangedAt?: string;
+  themeMode?: ThemeMode;
+  themeAccent?: ThemeAccentId;
+  themeBg?: ThemeBgId;
 }
 
 export interface NotaAdjustment {

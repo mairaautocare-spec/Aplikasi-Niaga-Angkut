@@ -11,7 +11,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
-import { NotaAdjustment, Ritase, Vendor } from '../types/transport';
+import { AnalitikFilters, NotaAdjustment, Ritase, Vendor } from '../types/transport';
 import {
   computeRitaseClaimInfo,
   computeRitaseMetrics,
@@ -25,6 +25,8 @@ interface DashboardAnalitikViewProps {
   vendors: Vendor[];
   ritase: Ritase[];
   notaAdjustments: Record<string, NotaAdjustment>;
+  filters?: AnalitikFilters;
+  onFiltersChange?: (next: AnalitikFilters) => void;
   onGoToTambahRitase?: () => void;
 }
 
@@ -270,20 +272,20 @@ function DonutTooltipCard({
   const pct = total > 0 ? ((val / total) * 100).toFixed(1).replace('.', ',') : '0,0';
 
   return (
-    <div className="rounded-lg border border-slate-700 bg-slate-950/95 px-3 py-2 text-xs shadow-xl">
-      <div className="flex items-center gap-2 font-semibold text-slate-100">
+    <div className="rounded-lg border border-stone-300 dark:border-zinc-700 bg-white/95 dark:bg-zinc-900/95 px-3 py-2 text-xs shadow-xl">
+      <div className="flex items-center gap-2 font-semibold text-stone-900 dark:text-zinc-100">
         <span
           className="inline-block h-2.5 w-2.5 rounded-full shrink-0"
           style={{ backgroundColor: item.payload?.color || '#3b82f6' }}
         />
         <span>{item.name}</span>
       </div>
-      <div className="mt-1 font-mono font-bold text-slate-100 tabular-nums">
+      <div className="mt-1 font-mono font-bold text-stone-900 dark:text-zinc-100 tabular-nums">
         {valueFormatter(val)}{' '}
-        <span className="font-normal text-slate-400">({pct}%)</span>
+        <span className="font-normal text-stone-500 dark:text-zinc-400">({pct}%)</span>
       </div>
       {item.payload?.extra && (
-        <div className="mt-0.5 text-[11px] text-slate-400">{item.payload.extra}</div>
+        <div className="mt-0.5 text-[11px] text-stone-500 dark:text-zinc-400">{item.payload.extra}</div>
       )}
     </div>
   );
@@ -314,23 +316,23 @@ function DonutChartPanel({
       <div
         className={`mt-4 flex min-h-[240px] flex-col items-center justify-center rounded-xl border px-4 py-8 text-center ${
           emptyPositive
-            ? 'border-emerald-800/60 bg-emerald-950/20'
-            : 'border-dashed border-slate-800 bg-slate-950/40'
+            ? 'border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/45'
+            : 'border-dashed border-stone-200 dark:border-zinc-800 bg-stone-50/70 dark:bg-zinc-950/60'
         }`}
       >
         {emptyPositive ? (
-          <CheckCircle2 className="h-9 w-9 text-emerald-400" />
+          <CheckCircle2 className="h-9 w-9 text-emerald-700 dark:text-emerald-400" />
         ) : (
           <PieChartIcon className="h-9 w-9 text-slate-600" />
         )}
         <div
           className={`mt-2.5 text-sm font-semibold ${
-            emptyPositive ? 'text-emerald-300' : 'text-slate-200'
+            emptyPositive ? 'text-emerald-700 dark:text-emerald-400' : 'text-stone-800 dark:text-zinc-200'
           }`}
         >
           {emptyTitle}
         </div>
-        <p className="mt-1 max-w-sm text-xs text-slate-400">{emptySubtitle}</p>
+        <p className="mt-1 max-w-sm text-xs text-stone-500 dark:text-zinc-400">{emptySubtitle}</p>
       </div>
     );
   }
@@ -349,7 +351,7 @@ function DonutChartPanel({
               innerRadius={60}
               outerRadius={92}
               paddingAngle={positiveSlices.length > 1 ? 3 : 0}
-              stroke="#0f172a"
+              stroke="#ffffff"
               strokeWidth={2}
             >
               {positiveSlices.map((entry) => (
@@ -364,10 +366,10 @@ function DonutChartPanel({
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-4">
-          <span className="text-[10px] font-medium uppercase tracking-wide text-slate-400">
+          <span className="text-[10px] font-medium uppercase tracking-wide text-stone-500 dark:text-zinc-400">
             {centerTitle}
           </span>
-          <span className="mt-0.5 font-mono text-sm font-bold text-slate-100 tabular-nums">
+          <span className="mt-0.5 font-mono text-sm font-bold text-stone-900 dark:text-zinc-100 tabular-nums">
             {centerValue}
           </span>
         </div>
@@ -379,7 +381,7 @@ function DonutChartPanel({
           return (
             <div
               key={slice.name}
-              className="flex items-center justify-between gap-3 rounded-lg border border-slate-800/80 bg-slate-950/60 px-3 py-2 text-xs"
+              className="flex items-center justify-between gap-3 rounded-lg border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 text-xs"
             >
               <div className="flex min-w-0 items-center gap-2">
                 <span
@@ -387,17 +389,17 @@ function DonutChartPanel({
                   style={{ backgroundColor: slice.color }}
                 />
                 <div className="min-w-0">
-                  <div className="truncate font-medium text-slate-200">{slice.name}</div>
+                  <div className="truncate font-medium text-stone-800 dark:text-zinc-200">{slice.name}</div>
                   {slice.extra && (
-                    <div className="truncate text-[10px] text-slate-400">{slice.extra}</div>
+                    <div className="truncate text-[10px] text-stone-500 dark:text-zinc-400">{slice.extra}</div>
                   )}
                 </div>
               </div>
               <div className="text-right font-mono tabular-nums shrink-0">
-                <div className="font-semibold text-slate-100">
+                <div className="font-semibold text-stone-900 dark:text-zinc-100">
                   {valueFormatter(slice.value)}
                 </div>
-                <div className="text-[10px] text-slate-400">
+                <div className="text-[10px] text-stone-500 dark:text-zinc-400">
                   {pct.toFixed(1).replace('.', ',')}%
                 </div>
               </div>
@@ -413,15 +415,34 @@ export function DashboardAnalitikView({
   vendors,
   ritase,
   notaAdjustments,
+  filters: externalFilters,
+  onFiltersChange,
   onGoToTambahRitase,
 }: DashboardAnalitikViewProps) {
-  const [granularity, setGranularity] = useState<Granularity>('monthly');
-  const [sortMetric, setSortMetric] = useState<SortMetric>('time-asc');
-  const [vendorFilter, setVendorFilter] = useState<string>('all');
-  const [commodityFilter, setCommodityFilter] = useState<string>('all');
-  const [statusScope, setStatusScope] = useState<StatusScope>('selesai');
-  const [dateFrom, setDateFrom] = useState<string>('');
-  const [dateTo, setDateTo] = useState<string>('');
+  const [localFilters, setLocalFilters] = useState<AnalitikFilters>({
+    granularity: 'monthly',
+    sortMetric: 'time-asc',
+    vendorFilter: 'all',
+    commodityFilter: 'all',
+    statusScope: 'selesai',
+    dateFrom: '',
+    dateTo: '',
+  });
+  const activeFilters = externalFilters ?? localFilters;
+  const { granularity, sortMetric, vendorFilter, commodityFilter, statusScope, dateFrom, dateTo } =
+    activeFilters;
+  const updateFilters = (patch: Partial<AnalitikFilters>) => {
+    const next = { ...activeFilters, ...patch };
+    if (onFiltersChange) onFiltersChange(next);
+    else setLocalFilters(next);
+  };
+  const setGranularity = (v: Granularity) => updateFilters({ granularity: v });
+  const setSortMetric = (v: SortMetric) => updateFilters({ sortMetric: v });
+  const setVendorFilter = (v: string) => updateFilters({ vendorFilter: v });
+  const setCommodityFilter = (v: string) => updateFilters({ commodityFilter: v });
+  const setStatusScope = (v: StatusScope) => updateFilters({ statusScope: v });
+  const setDateFrom = (v: string) => updateFilters({ dateFrom: v });
+  const setDateTo = (v: string) => updateFilters({ dateTo: v });
   const [profitMode, setProfitMode] = useState<ProfitDonutMode>('status');
   const [volumeMode, setVolumeMode] = useState<VolumeDonutMode>('vendor');
   const [claimMode, setClaimMode] = useState<ClaimDonutMode>('ratio');
@@ -877,24 +898,26 @@ export function DashboardAnalitikView({
     sortMetric !== 'time-asc';
 
   const resetFilters = () => {
-    setVendorFilter('all');
-    setCommodityFilter('all');
-    setStatusScope('selesai');
-    setDateFrom('');
-    setDateTo('');
-    setSortMetric('time-asc');
+    updateFilters({
+      vendorFilter: 'all',
+      commodityFilter: 'all',
+      statusScope: 'selesai',
+      dateFrom: '',
+      dateTo: '',
+      sortMetric: 'time-asc',
+    });
   };
 
   return (
     <div className="space-y-6">
       {/* Control Toolbar: Granularitas Mingguan / Bulanan / Tahunan + Sortir + Filter */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-4">
+      <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 sm:p-5 space-y-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <div className="text-sm font-semibold text-slate-100">
+            <div className="text-sm font-semibold text-stone-900 dark:text-zinc-100">
               Filter Periode &amp; Pengelompokan Analitik
             </div>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <p className="mt-0.5 text-xs text-stone-500 dark:text-zinc-400">
               Seluruh grafik lingkaran menampilkan proporsi secara jelas; tabel di bawah merinci angka per minggu, bulan, atau tahun.
             </p>
           </div>
@@ -903,7 +926,7 @@ export function DashboardAnalitikView({
             <div
               role="group"
               aria-label="Rentang pengelompokan tabel"
-              className="inline-flex rounded-lg border border-slate-700 bg-slate-950 p-1"
+              className="inline-flex rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 p-1"
             >
               {(
                 [
@@ -918,8 +941,8 @@ export function DashboardAnalitikView({
                   onClick={() => setGranularity(item.id)}
                   className={`min-h-[34px] rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                     granularity === item.id
-                      ? 'bg-blue-600 text-white'
-                      : 'text-slate-400 hover:text-slate-100'
+                      ? 'bg-teal-800 text-white'
+                      : 'text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100'
                   }`}
                 >
                   {item.label}
@@ -931,7 +954,7 @@ export function DashboardAnalitikView({
               <button
                 type="button"
                 onClick={resetFilters}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800 whitespace-nowrap"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-1.5 text-xs font-semibold text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 whitespace-nowrap"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Reset Filter
@@ -940,16 +963,16 @@ export function DashboardAnalitikView({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 border-t border-slate-800 pt-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 border-t border-stone-200 dark:border-zinc-800 pt-4 sm:grid-cols-2 lg:grid-cols-5">
           <div>
-            <label htmlFor="an-sort" className="block text-[11px] font-semibold text-slate-400">
+            <label htmlFor="an-sort" className="block text-[11px] font-semibold text-stone-500 dark:text-zinc-400">
               Urutkan Tabel Rekap (Sortir)
             </label>
             <select
               id="an-sort"
               value={sortMetric}
               onChange={(e) => setSortMetric(e.target.value as SortMetric)}
-              className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="mt-1 w-full min-h-[38px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-2.5 py-1.5 text-xs font-medium text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             >
               <option value="time-asc">Kronologis (Terlama → Terbaru)</option>
               <option value="time-desc">Terbaru → Terlama</option>
@@ -961,14 +984,14 @@ export function DashboardAnalitikView({
           </div>
 
           <div>
-            <label htmlFor="an-vendor" className="block text-[11px] font-semibold text-slate-400">
+            <label htmlFor="an-vendor" className="block text-[11px] font-semibold text-stone-500 dark:text-zinc-400">
               Vendor Armada
             </label>
             <select
               id="an-vendor"
               value={vendorFilter}
               onChange={(e) => setVendorFilter(e.target.value)}
-              className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="mt-1 w-full min-h-[38px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-2.5 py-1.5 text-xs font-medium text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             >
               <option value="all">Semua Vendor ({vendors.length})</option>
               {vendors.map((v) => (
@@ -980,14 +1003,14 @@ export function DashboardAnalitikView({
           </div>
 
           <div>
-            <label htmlFor="an-muatan" className="block text-[11px] font-semibold text-slate-400">
+            <label htmlFor="an-muatan" className="block text-[11px] font-semibold text-stone-500 dark:text-zinc-400">
               Jenis Muatan
             </label>
             <select
               id="an-muatan"
               value={commodityFilter}
               onChange={(e) => setCommodityFilter(e.target.value)}
-              className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="mt-1 w-full min-h-[38px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-2.5 py-1.5 text-xs font-medium text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             >
               <option value="all">Semua Muatan</option>
               {commodities.map((c) => (
@@ -999,14 +1022,14 @@ export function DashboardAnalitikView({
           </div>
 
           <div>
-            <label htmlFor="an-status" className="block text-[11px] font-semibold text-slate-400">
+            <label htmlFor="an-status" className="block text-[11px] font-semibold text-stone-500 dark:text-zinc-400">
               Cakupan Status Ritase
             </label>
             <select
               id="an-status"
               value={statusScope}
               onChange={(e) => setStatusScope(e.target.value as StatusScope)}
-              className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="mt-1 w-full min-h-[38px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-2.5 py-1.5 text-xs font-medium text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             >
               <option value="selesai">Selesai Bongkar Saja</option>
               <option value="all">Semua Status (Termasuk Jalan)</option>
@@ -1015,7 +1038,7 @@ export function DashboardAnalitikView({
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label htmlFor="an-from" className="block text-[11px] font-semibold text-slate-400">
+              <label htmlFor="an-from" className="block text-[11px] font-semibold text-stone-500 dark:text-zinc-400">
                 Dari Tgl
               </label>
               <input
@@ -1023,11 +1046,11 @@ export function DashboardAnalitikView({
                 type="date"
                 value={dateFrom}
                 onChange={(e) => setDateFrom(e.target.value)}
-                className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 font-mono text-xs text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="mt-1 w-full min-h-[38px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-2 py-1.5 font-mono text-xs text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               />
             </div>
             <div>
-              <label htmlFor="an-to" className="block text-[11px] font-semibold text-slate-400">
+              <label htmlFor="an-to" className="block text-[11px] font-semibold text-stone-500 dark:text-zinc-400">
                 Sampai Tgl
               </label>
               <input
@@ -1035,7 +1058,7 @@ export function DashboardAnalitikView({
                 type="date"
                 value={dateTo}
                 onChange={(e) => setDateTo(e.target.value)}
-                className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 font-mono text-xs text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="mt-1 w-full min-h-[38px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-2 py-1.5 font-mono text-xs text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               />
             </div>
           </div>
@@ -1044,12 +1067,12 @@ export function DashboardAnalitikView({
 
       {/* Empty State */}
       {buckets.length === 0 ? (
-        <div className="rounded-xl border border-slate-800 bg-slate-900 p-10 text-center">
+        <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-10 text-center">
           <PieChartIcon className="mx-auto h-10 w-10 text-slate-600" />
-          <h3 className="mt-3 text-base font-semibold text-slate-200">
+          <h3 className="mt-3 text-base font-semibold text-stone-800 dark:text-zinc-200">
             Belum Ada Data untuk Ditampilkan di Grafik
           </h3>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-stone-500 dark:text-zinc-400">
             {ritase.length === 0
               ? 'Tambahkan data ritase terlebih dahulu agar grafik lingkaran otomatis terbentuk.'
               : 'Tidak ada ritase yang cocok dengan kombinasi filter saat ini.'}
@@ -1059,7 +1082,7 @@ export function DashboardAnalitikView({
               <button
                 type="button"
                 onClick={resetFilters}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-4 py-2 text-xs font-semibold text-stone-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Reset Filter
@@ -1069,7 +1092,7 @@ export function DashboardAnalitikView({
               <button
                 type="button"
                 onClick={onGoToTambahRitase}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-teal-800 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-900"
               >
                 Input Ritase Baru
               </button>
@@ -1080,107 +1103,107 @@ export function DashboardAnalitikView({
         <>
           {/* 6 KPI Ringkas */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <div className="rounded-xl border border-emerald-900/60 bg-slate-900 p-4">
+            <div className="rounded-xl border border-emerald-900/60 bg-white dark:bg-zinc-900 p-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-emerald-300">
+                <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
                   Take Profit (Sudah Cair)
                 </span>
-                <TrendingUp className="h-4 w-4 text-emerald-400 shrink-0" />
+                <TrendingUp className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
               </div>
               <div
                 className={`mt-2.5 font-mono text-xl font-bold tabular-nums ${
-                  totals.takeProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                  totals.takeProfit >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'
                 }`}
               >
                 {formatRp(totals.takeProfit)}
               </div>
-              <div className="mt-1.5 text-[11px] text-slate-400 font-mono tabular-nums">
+              <div className="mt-1.5 text-[11px] text-stone-500 dark:text-zinc-400 font-mono tabular-nums">
                 {totals.takeProfitCount} ritase lunas &amp; dibayar
               </div>
             </div>
 
-            <div className="rounded-xl border border-sky-900/60 bg-slate-900 p-4">
+            <div className="rounded-xl border border-teal-200 bg-white dark:bg-zinc-900 p-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-sky-300">
+                <span className="text-xs font-medium text-teal-800">
                   Profit On The Go (Berjalan)
                 </span>
-                <Clock3 className="h-4 w-4 text-sky-400 shrink-0" />
+                <Clock3 className="h-4 w-4 text-teal-700 shrink-0" />
               </div>
               <div
                 className={`mt-2.5 font-mono text-xl font-bold tabular-nums ${
-                  totals.profitOnTheGo >= 0 ? 'text-sky-300' : 'text-rose-400'
+                  totals.profitOnTheGo >= 0 ? 'text-teal-800' : 'text-rose-700 dark:text-rose-400'
                 }`}
               >
                 {formatRp(totals.profitOnTheGo)}
               </div>
-              <div className="mt-1.5 text-[11px] text-slate-400 font-mono tabular-nums">
+              <div className="mt-1.5 text-[11px] text-stone-500 dark:text-zinc-400 font-mono tabular-nums">
                 {totals.profitOnTheGoCount} ritase proses · Total Profit{' '}
                 {formatRp(totals.profit)}
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+            <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-slate-400">Total Ritase</span>
-                <Truck className="h-4 w-4 text-blue-400 shrink-0" />
+                <span className="text-xs font-medium text-stone-500 dark:text-zinc-400">Total Ritase</span>
+                <Truck className="h-4 w-4 text-teal-700 shrink-0" />
               </div>
-              <div className="mt-2.5 font-mono text-xl font-bold text-slate-100 tabular-nums">
+              <div className="mt-2.5 font-mono text-xl font-bold text-stone-900 dark:text-zinc-100 tabular-nums">
                 {formatRibuan(totals.totalRitase)} ritase
               </div>
-              <div className="mt-1.5 text-[11px] text-slate-400 font-mono tabular-nums">
+              <div className="mt-1.5 text-[11px] text-stone-500 dark:text-zinc-400 font-mono tabular-nums">
                 {totals.selesaiRitase} bongkar
                 {totals.belumSelesaiRitase > 0 ? ` · ${totals.belumSelesaiRitase} jalan` : ''} ·{' '}
                 {totals.sjBelumBalik} SJ blm balik
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+            <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-slate-400">Total Tonase Bongkar</span>
-                <Scale className="h-4 w-4 text-sky-400 shrink-0" />
+                <span className="text-xs font-medium text-stone-500 dark:text-zinc-400">Total Tonase Bongkar</span>
+                <Scale className="h-4 w-4 text-teal-700 shrink-0" />
               </div>
-              <div className="mt-2.5 font-mono text-xl font-bold text-slate-100 tabular-nums">
+              <div className="mt-2.5 font-mono text-xl font-bold text-stone-900 dark:text-zinc-100 tabular-nums">
                 {formatTon(totals.totalTonaseKg)} Ton
               </div>
-              <div className="mt-1.5 text-[11px] text-slate-400 font-mono tabular-nums">
+              <div className="mt-1.5 text-[11px] text-stone-500 dark:text-zinc-400 font-mono tabular-nums">
                 {formatRibuan(totals.totalTonaseKg)} Kg · Rata {formatTon(totals.avgTonasePerRitase)} T/rit
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+            <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-slate-400">
+                <span className="text-xs font-medium text-stone-500 dark:text-zinc-400">
                   Claim Susut Aktif (Belum Lunas)
                 </span>
                 {totals.claimSusutRp > 0 || totals.susutKenaClaimKg > 0 ? (
-                  <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
+                  <AlertTriangle className="h-4 w-4 text-rose-700 dark:text-rose-400 shrink-0" />
                 ) : (
-                  <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                  <CheckCircle2 className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                 )}
               </div>
               <div
                 className={`mt-2.5 font-mono text-xl font-bold tabular-nums ${
-                  totals.claimSusutRp > 0 ? 'text-rose-400' : 'text-emerald-400'
+                  totals.claimSusutRp > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'
                 }`}
               >
                 {formatRp(totals.claimSusutRp)}
               </div>
-              <div className="mt-1.5 text-[11px] text-slate-400 font-mono tabular-nums">
+              <div className="mt-1.5 text-[11px] text-stone-500 dark:text-zinc-400 font-mono tabular-nums">
                 {totals.ritaseKenaClaim > 0
                   ? `${formatRibuan(totals.susutKenaClaimKg)} Kg (${totals.ritaseKenaClaim} rit belum lunas)`
                   : 'Tidak ada claim susut aktif (Lunas semua / aman)'}
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+            <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-slate-400">Arus Uang Jalan</span>
-                <Wallet className="h-4 w-4 text-amber-400 shrink-0" />
+                <span className="text-xs font-medium text-stone-500 dark:text-zinc-400">Arus Uang Jalan</span>
+                <Wallet className="h-4 w-4 text-amber-700 dark:text-amber-400 shrink-0" />
               </div>
-              <div className="mt-2.5 font-mono text-xl font-bold text-slate-100 tabular-nums">
+              <div className="mt-2.5 font-mono text-xl font-bold text-stone-900 dark:text-zinc-100 tabular-nums">
                 {formatRp(totals.totalUj)}
               </div>
-              <div className="mt-1.5 text-[11px] text-slate-400 font-mono tabular-nums">
+              <div className="mt-1.5 text-[11px] text-stone-500 dark:text-zinc-400 font-mono tabular-nums">
                 Broker {formatCompactRp(totals.ujBroker)} · Tf {formatCompactRp(totals.ujPusatTransfer)} · Hold{' '}
                 {formatCompactRp(totals.ujHoldBroker)}
               </div>
@@ -1190,17 +1213,17 @@ export function DashboardAnalitikView({
           {/* 4 Grafik Lingkaran (Donut Charts) */}
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
             {/* Donut 1: Profit */}
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+            <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-100">
+                  <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
                     Grafik Lingkaran Profit
                   </h3>
-                  <p className="mt-0.5 text-xs text-slate-400">
+                  <p className="mt-0.5 text-xs text-stone-500 dark:text-zinc-400">
                     Proporsi Take Profit vs Profit On The Go, per vendor, dan margin omzet.
                   </p>
                 </div>
-                <div className="inline-flex flex-wrap self-start rounded-lg border border-slate-700 bg-slate-950 p-1 sm:self-auto">
+                <div className="inline-flex flex-wrap self-start rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 p-1 sm:self-auto">
                   {(
                     [
                       { id: 'status', label: 'Take vs On Go' },
@@ -1215,7 +1238,7 @@ export function DashboardAnalitikView({
                       className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                         profitMode === m.id
                           ? 'bg-emerald-600 text-white'
-                          : 'text-slate-400 hover:text-slate-100'
+                          : 'text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100'
                       }`}
                     >
                       {m.label}
@@ -1241,24 +1264,24 @@ export function DashboardAnalitikView({
             </div>
 
             {/* Donut 2: Tonase & Ritase */}
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+            <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-100">
+                  <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
                     Grafik Lingkaran Tonase &amp; Ritase
                   </h3>
-                  <p className="mt-0.5 text-xs text-slate-400">
+                  <p className="mt-0.5 text-xs text-stone-500 dark:text-zinc-400">
                     Distribusi muatan bongkar berdasarkan vendor armada atau jenis komoditas.
                   </p>
                 </div>
-                <div className="inline-flex self-start rounded-lg border border-slate-700 bg-slate-950 p-1 sm:self-auto">
+                <div className="inline-flex self-start rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 p-1 sm:self-auto">
                   <button
                     type="button"
                     onClick={() => setVolumeMode('vendor')}
                     className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                       volumeMode === 'vendor'
-                        ? 'bg-blue-600 text-white'
-                        : 'text-slate-400 hover:text-slate-100'
+                        ? 'bg-teal-800 text-white'
+                        : 'text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100'
                     }`}
                   >
                     Per Vendor
@@ -1268,8 +1291,8 @@ export function DashboardAnalitikView({
                     onClick={() => setVolumeMode('commodity')}
                     className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                       volumeMode === 'commodity'
-                        ? 'bg-blue-600 text-white'
-                        : 'text-slate-400 hover:text-slate-100'
+                        ? 'bg-teal-800 text-white'
+                        : 'text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100'
                     }`}
                   >
                     Per Muatan
@@ -1288,24 +1311,24 @@ export function DashboardAnalitikView({
             </div>
 
             {/* Donut 3: Susut & Claim Aktif */}
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+            <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-100">
+                  <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
                     Grafik Lingkaran Claim Susut Aktif
                   </h3>
-                  <p className="mt-0.5 text-xs text-slate-400">
+                  <p className="mt-0.5 text-xs text-stone-500 dark:text-zinc-400">
                     Hanya menampilkan ritase kena claim yang pembayaran vendornya masih Belum Lunas.
                   </p>
                 </div>
-                <div className="inline-flex self-start rounded-lg border border-slate-700 bg-slate-950 p-1 sm:self-auto">
+                <div className="inline-flex self-start rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 p-1 sm:self-auto">
                   <button
                     type="button"
                     onClick={() => setClaimMode('ratio')}
                     className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                       claimMode === 'ratio'
                         ? 'bg-rose-600 text-white'
-                        : 'text-slate-400 hover:text-slate-100'
+                        : 'text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100'
                     }`}
                   >
                     Toleransi vs Claim
@@ -1316,7 +1339,7 @@ export function DashboardAnalitikView({
                     className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
                       claimMode === 'vendor'
                         ? 'bg-rose-600 text-white'
-                        : 'text-slate-400 hover:text-slate-100'
+                        : 'text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100'
                     }`}
                   >
                     Claim Per Vendor
@@ -1344,12 +1367,12 @@ export function DashboardAnalitikView({
             </div>
 
             {/* Donut 4: Arus Uang Jalan */}
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+            <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
               <div>
-                <h3 className="text-sm font-bold text-slate-100">
+                <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
                   Grafik Lingkaran Arus Uang Jalan
                 </h3>
-                <p className="mt-0.5 text-xs text-slate-400">
+                <p className="mt-0.5 text-xs text-stone-500 dark:text-zinc-400">
                   Komposisi talangan Broker, UJ langsung transfer ke Vendor, dan UJ di-Hold Broker.
                 </p>
               </div>
@@ -1367,17 +1390,17 @@ export function DashboardAnalitikView({
 
           {/* Panel 5: Peringkat Vendor & Distribusi Muatan/Rute + Status Piutang */}
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-            <div className="xl:col-span-2 rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
-              <div className="flex flex-col gap-3 border-b border-slate-800 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="xl:col-span-2 rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
+              <div className="flex flex-col gap-3 border-b border-stone-200 dark:border-zinc-800 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-100">
+                  <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
                     Peringkat Performa &amp; Claim Aktif Per Vendor
                   </h3>
-                  <p className="mt-0.5 text-xs text-slate-400">
+                  <p className="mt-0.5 text-xs text-stone-500 dark:text-zinc-400">
                     Claim susut pada tabel ini otomatis hilang jika ritase vendor sudah ditandai Lunas.
                   </p>
                 </div>
-                <div className="inline-flex self-start rounded-lg border border-slate-700 bg-slate-950 p-1 sm:self-auto">
+                <div className="inline-flex self-start rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 p-1 sm:self-auto">
                   {(
                     [
                       { id: 'profit', label: 'Profit' },
@@ -1391,8 +1414,8 @@ export function DashboardAnalitikView({
                       onClick={() => setVendorRankSort(item.id)}
                       className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap ${
                         vendorRankSort === item.id
-                          ? 'bg-blue-600 text-white'
-                          : 'text-slate-400 hover:text-slate-100'
+                          ? 'bg-teal-800 text-white'
+                          : 'text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100'
                       }`}
                     >
                       {item.label}
@@ -1404,7 +1427,7 @@ export function DashboardAnalitikView({
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-slate-800 bg-slate-950/60 font-semibold text-slate-400">
+                    <tr className="border-b border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 font-semibold text-stone-500 dark:text-zinc-400">
                       <th className="px-4 py-2.5">Vendor</th>
                       <th className="px-3 py-2.5 text-right">Ritase</th>
                       <th className="px-3 py-2.5 text-right">Tonase</th>
@@ -1414,34 +1437,34 @@ export function DashboardAnalitikView({
                       <th className="px-4 py-2.5 text-right">Belum Lunas</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/80">
+                  <tbody className="divide-y divide-stone-200/80 dark:divide-zinc-800">
                     {vendorStats.map((v) => (
-                      <tr key={v.vendorId} className="hover:bg-slate-800/40">
-                        <td className="px-4 py-2.5 font-semibold text-slate-100">
+                      <tr key={v.vendorId} className="hover:bg-stone-50 dark:hover:bg-zinc-800/60">
+                        <td className="px-4 py-2.5 font-semibold text-stone-900 dark:text-zinc-100">
                           {v.vendorName}
                         </td>
-                        <td className="px-3 py-2.5 text-right font-mono text-slate-300 tabular-nums">
+                        <td className="px-3 py-2.5 text-right font-mono text-stone-700 dark:text-zinc-300 tabular-nums">
                           {v.ritaseCount}
                         </td>
-                        <td className="px-3 py-2.5 text-right font-mono text-slate-200 tabular-nums whitespace-nowrap">
+                        <td className="px-3 py-2.5 text-right font-mono text-stone-800 dark:text-zinc-200 tabular-nums whitespace-nowrap">
                           {formatTon(v.tonaseKg)} T
                         </td>
-                        <td className="px-3 py-2.5 text-right font-mono font-semibold text-emerald-400 tabular-nums whitespace-nowrap">
+                        <td className="px-3 py-2.5 text-right font-mono font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums whitespace-nowrap">
                           {formatRp(v.takeProfit)}
                         </td>
-                        <td className="px-3 py-2.5 text-right font-mono font-semibold text-sky-300 tabular-nums whitespace-nowrap">
+                        <td className="px-3 py-2.5 text-right font-mono font-semibold text-teal-800 tabular-nums whitespace-nowrap">
                           {formatRp(v.profitOnTheGo)}
                         </td>
                         <td className="px-3 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
                           {v.susutKenaClaimKg > 0 ? (
-                            <span className="text-rose-400">
+                            <span className="text-rose-700 dark:text-rose-400">
                               {formatRibuan(v.susutKenaClaimKg)} Kg · {formatRp(v.claimSusutRp)}
                             </span>
                           ) : (
-                            <span className="text-slate-500">0</span>
+                            <span className="text-stone-500 dark:text-zinc-400">0</span>
                           )}
                         </td>
-                        <td className="px-4 py-2.5 text-right font-mono text-amber-300 tabular-nums whitespace-nowrap">
+                        <td className="px-4 py-2.5 text-right font-mono text-amber-800 dark:text-amber-300 tabular-nums whitespace-nowrap">
                           {v.unpaidVendorRp > 0 ? formatRp(v.unpaidVendorRp) : '-'}
                         </td>
                       </tr>
@@ -1451,12 +1474,12 @@ export function DashboardAnalitikView({
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-5">
+            <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-5">
               <div>
-                <h3 className="text-sm font-bold text-slate-100">
+                <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
                   Komoditas &amp; Rute Terbanyak
                 </h3>
-                <p className="mt-0.5 text-xs text-slate-400">
+                <p className="mt-0.5 text-xs text-stone-500 dark:text-zinc-400">
                   Ringkasan jenis muatan dan jalur pengiriman paling aktif.
                 </p>
               </div>
@@ -1470,12 +1493,12 @@ export function DashboardAnalitikView({
                   return (
                     <div key={c.name} className="space-y-1">
                       <div className="flex items-center justify-between text-xs">
-                        <span className="font-medium text-slate-200 truncate">{c.name}</span>
-                        <span className="font-mono text-slate-400 tabular-nums whitespace-nowrap">
+                        <span className="font-medium text-stone-800 dark:text-zinc-200 truncate">{c.name}</span>
+                        <span className="font-mono text-stone-500 dark:text-zinc-400 tabular-nums whitespace-nowrap">
                           {c.ritaseCount} rit · {formatTon(c.tonaseKg)} T ({pct}%)
                         </span>
                       </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-stone-100 dark:bg-zinc-800">
                         <div
                           className="h-full rounded-full bg-sky-500"
                           style={{ width: `${Math.max(4, pct)}%` }}
@@ -1486,14 +1509,14 @@ export function DashboardAnalitikView({
                 })}
               </div>
 
-              <div className="border-t border-slate-800 pt-4 space-y-2">
-                <div className="text-xs font-semibold text-slate-300">Rute Paling Aktif</div>
+              <div className="border-t border-stone-200 dark:border-zinc-800 pt-4 space-y-2">
+                <div className="text-xs font-semibold text-stone-700 dark:text-zinc-300">Rute Paling Aktif</div>
                 {routeStats.map((rt) => (
                   <div
                     key={rt.route}
-                    className="flex items-center justify-between gap-2 text-xs text-slate-400"
+                    className="flex items-center justify-between gap-2 text-xs text-stone-500 dark:text-zinc-400"
                   >
-                    <span className="truncate text-slate-300">{rt.route}</span>
+                    <span className="truncate text-stone-700 dark:text-zinc-300">{rt.route}</span>
                     <span className="font-mono tabular-nums whitespace-nowrap">
                       {rt.ritaseCount} rit · {formatTon(rt.tonaseKg)} T
                     </span>
@@ -1501,22 +1524,22 @@ export function DashboardAnalitikView({
                 ))}
               </div>
 
-              <div className="border-t border-slate-800 pt-4 space-y-1.5 text-xs">
+              <div className="border-t border-stone-200 dark:border-zinc-800 pt-4 space-y-1.5 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Piutang Tagihan Klien</span>
-                  <span className="font-mono font-semibold text-amber-300 tabular-nums">
+                  <span className="text-stone-500 dark:text-zinc-400">Piutang Tagihan Klien</span>
+                  <span className="font-mono font-semibold text-amber-800 dark:text-amber-300 tabular-nums">
                     {formatRp(totals.belumBayarPusatRp)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Hutang Vendor Belum Lunas</span>
-                  <span className="font-mono font-semibold text-slate-200 tabular-nums">
+                  <span className="text-stone-500 dark:text-zinc-400">Hutang Vendor Belum Lunas</span>
+                  <span className="font-mono font-semibold text-stone-800 dark:text-zinc-200 tabular-nums">
                     {formatRp(totals.belumLunasVendorRp)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-slate-400">SJ / Tiket Timbang Belum Balik</span>
-                  <span className="font-mono font-semibold text-amber-400 tabular-nums">
+                  <span className="text-stone-500 dark:text-zinc-400">SJ / Tiket Timbang Belum Balik</span>
+                  <span className="font-mono font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
                     {totals.sjBelumBalik} ritase
                   </span>
                 </div>
@@ -1525,9 +1548,9 @@ export function DashboardAnalitikView({
           </div>
 
           {/* Tabel Rekapitulasi Periode */}
-          <div className="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
-            <div className="border-b border-slate-800 px-5 py-4">
-              <h3 className="text-sm font-bold text-slate-100">
+          <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 overflow-hidden">
+            <div className="border-b border-stone-200 dark:border-zinc-800 px-5 py-4">
+              <h3 className="text-sm font-bold text-stone-900 dark:text-zinc-100">
                 Tabel Rekapitulasi{' '}
                 {granularity === 'weekly'
                   ? 'Mingguan'
@@ -1535,14 +1558,14 @@ export function DashboardAnalitikView({
                   ? 'Bulanan'
                   : 'Tahunan'}
               </h3>
-              <p className="mt-0.5 text-xs text-slate-400">
+              <p className="mt-0.5 text-xs text-stone-500 dark:text-zinc-400">
                 Rincian angka per periode sesuai pengurutan aktif.
               </p>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-800 bg-slate-950/60 font-semibold text-slate-400">
+                  <tr className="border-b border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 font-semibold text-stone-500 dark:text-zinc-400">
                     <th className="px-4 py-2.5 whitespace-nowrap">Periode</th>
                     <th className="px-3 py-2.5 text-right whitespace-nowrap">Ritase</th>
                     <th className="px-3 py-2.5 text-right whitespace-nowrap">Tonase (Kg)</th>
@@ -1556,46 +1579,46 @@ export function DashboardAnalitikView({
                     <th className="px-4 py-2.5 text-right whitespace-nowrap">UJ Hold Broker</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/80">
+                <tbody className="divide-y divide-stone-200/80 dark:divide-zinc-800">
                   {buckets.map((b) => (
-                    <tr key={b.key} className="hover:bg-slate-800/40">
-                      <td className="px-4 py-2.5 font-medium text-slate-100 whitespace-nowrap">
+                    <tr key={b.key} className="hover:bg-stone-50 dark:hover:bg-zinc-800/60">
+                      <td className="px-4 py-2.5 font-medium text-stone-900 dark:text-zinc-100 whitespace-nowrap">
                         {b.fullLabel}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-mono text-slate-200 tabular-nums">
+                      <td className="px-3 py-2.5 text-right font-mono text-stone-800 dark:text-zinc-200 tabular-nums">
                         {b.totalRitase}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-mono text-slate-200 tabular-nums whitespace-nowrap">
+                      <td className="px-3 py-2.5 text-right font-mono text-stone-800 dark:text-zinc-200 tabular-nums whitespace-nowrap">
                         {formatRibuan(b.totalTonaseKg)}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-mono text-slate-300 tabular-nums whitespace-nowrap">
+                      <td className="px-3 py-2.5 text-right font-mono text-stone-700 dark:text-zinc-300 tabular-nums whitespace-nowrap">
                         {formatRp(b.tagihanBrutoPusat)}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-mono text-slate-300 tabular-nums whitespace-nowrap">
+                      <td className="px-3 py-2.5 text-right font-mono text-stone-700 dark:text-zinc-300 tabular-nums whitespace-nowrap">
                         {formatRp(b.ongkosVendor)}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-mono font-semibold text-emerald-400 tabular-nums whitespace-nowrap">
+                      <td className="px-3 py-2.5 text-right font-mono font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums whitespace-nowrap">
                         {formatRp(b.takeProfit)}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-mono font-semibold text-sky-300 tabular-nums whitespace-nowrap">
+                      <td className="px-3 py-2.5 text-right font-mono font-semibold text-teal-800 tabular-nums whitespace-nowrap">
                         {formatRp(b.profitOnTheGo)}
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
                         {b.susutKenaClaimKg > 0 ? (
-                          <span className="text-rose-400">
+                          <span className="text-rose-700 dark:text-rose-400">
                             {formatRibuan(b.susutKenaClaimKg)} Kg · {formatRp(b.claimSusutRp)}
                           </span>
                         ) : (
-                          <span className="text-slate-500">0</span>
+                          <span className="text-stone-500 dark:text-zinc-400">0</span>
                         )}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-mono text-slate-300 tabular-nums whitespace-nowrap">
+                      <td className="px-3 py-2.5 text-right font-mono text-stone-700 dark:text-zinc-300 tabular-nums whitespace-nowrap">
                         {b.ujBroker > 0 ? formatRp(b.ujBroker) : '-'}
                       </td>
-                      <td className="px-3 py-2.5 text-right font-mono text-emerald-300 tabular-nums whitespace-nowrap">
+                      <td className="px-3 py-2.5 text-right font-mono text-emerald-700 dark:text-emerald-400 tabular-nums whitespace-nowrap">
                         {b.ujPusatTransfer > 0 ? formatRp(b.ujPusatTransfer) : '-'}
                       </td>
-                      <td className="px-4 py-2.5 text-right font-mono text-amber-300 tabular-nums whitespace-nowrap">
+                      <td className="px-4 py-2.5 text-right font-mono text-amber-800 dark:text-amber-300 tabular-nums whitespace-nowrap">
                         {b.ujHoldBroker > 0 ? formatRp(b.ujHoldBroker) : '-'}
                       </td>
                     </tr>

@@ -575,10 +575,10 @@ export function TambahRitaseView({
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-100 sm:text-2xl">
+          <h1 className="text-xl font-bold tracking-tight text-stone-900 dark:text-zinc-100 sm:text-2xl">
             {editingRitase ? 'Edit Data Ritase' : 'Tambah Ritase Baru'}
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-stone-500 dark:text-zinc-400">
             Fokus pengisian data ritase tanpa tercampur tabel arsip. Selisih Harga Pusat dan Harga Jual ke Vendor otomatis dihitung menjadi keuntungan.
           </p>
         </div>
@@ -589,7 +589,7 @@ export function TambahRitaseView({
             if (editingRitase) onCancelEdit();
             onGoToDaftar();
           }}
-          className="inline-flex min-h-[40px] items-center gap-2 self-start rounded-lg border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800 sm:self-auto whitespace-nowrap"
+          className="inline-flex min-h-[40px] items-center gap-2 self-start rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-stone-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 sm:self-auto whitespace-nowrap"
         >
           <ArrowLeft className="h-4 w-4" />
           Lihat Daftar Ritase
@@ -597,15 +597,15 @@ export function TambahRitaseView({
       </div>
 
       {duplicatingRitase && !editingRitase && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-700/60 bg-blue-950/40 px-4 py-3 text-xs text-blue-200">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-teal-300 bg-teal-50 px-4 py-3 text-xs text-teal-900">
           <span>
-            Mode <strong className="text-blue-100">Duplikat Ritase</strong> dari{' '}
-            <strong className="font-mono text-blue-100">{duplicatingRitase.nopol}</strong> ({duplicatingRitase.jenisMuatan}). Tinggal isi <strong className="text-blue-100">Nopol, Sopir, dan Berat</strong> lalu simpan.
+            Mode <strong className="text-teal-900">Duplikat Ritase</strong> dari{' '}
+            <strong className="font-mono text-teal-900">{duplicatingRitase.nopol}</strong> ({duplicatingRitase.jenisMuatan}). Tinggal isi <strong className="text-teal-900">Nopol, Sopir, dan Berat</strong> lalu simpan.
           </span>
           <button
             type="button"
             onClick={onCancelEdit}
-            className="rounded-lg border border-blue-600/60 bg-blue-900/50 px-2.5 py-1 font-semibold text-blue-100 hover:bg-blue-800/60"
+            className="rounded-lg border border-teal-300 bg-teal-100 px-2.5 py-1 font-semibold text-teal-900 hover:bg-blue-800/60"
           >
             Batal Duplikat
           </button>
@@ -613,7 +613,7 @@ export function TambahRitaseView({
       )}
 
       {vendors.length === 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-700/60 bg-amber-950/40 px-4 py-3 text-xs text-amber-200">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 dark:border-amber-700/80 bg-amber-50/90 dark:bg-amber-950/45 px-4 py-3 text-xs text-amber-900 dark:text-amber-200">
           <span>Anda belum memiliki data vendor. Tambahkan vendor terlebih dahulu sebelum mencatat ritase.</span>
           <button
             type="button"
@@ -627,12 +627,12 @@ export function TambahRitaseView({
 
       <form
         onSubmit={handleSubmit}
-        className="rounded-xl border border-slate-800 bg-slate-900 p-5 sm:p-6 space-y-5"
+        className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 sm:p-6 space-y-5"
       >
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div>
-            <label htmlFor="rit-tgl" className="block text-xs font-semibold text-slate-300">
-              Tanggal Muat <span className="text-rose-400">*</span>
+            <label htmlFor="rit-tgl" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
+              Tanggal Muat <span className="text-rose-700 dark:text-rose-400">*</span>
             </label>
             <input
               id="rit-tgl"
@@ -640,20 +640,20 @@ export function TambahRitaseView({
               required
               value={form.tanggalMuat}
               onChange={(e) => setForm((p) => ({ ...p, tanggalMuat: e.target.value }))}
-              className="mt-1.5 w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="mt-1.5 w-full min-h-[42px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 font-mono text-sm text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             />
           </div>
 
           <div>
-            <label htmlFor="rit-vendor" className="block text-xs font-semibold text-slate-300">
-              Vendor Armada <span className="text-rose-400">*</span>
+            <label htmlFor="rit-vendor" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
+              Vendor Armada <span className="text-rose-700 dark:text-rose-400">*</span>
             </label>
             <select
               id="rit-vendor"
               required
               value={form.vendorId}
               onChange={(e) => handleVendorChange(e.target.value)}
-              className="mt-1.5 w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="mt-1.5 w-full min-h-[42px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 text-sm text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             >
               {vendors.length === 0 && <option value="">-- Belum ada vendor --</option>}
               {vendors.map((v) => (
@@ -666,14 +666,14 @@ export function TambahRitaseView({
 
           {clients.length > 0 && (
             <div className="sm:col-span-2 lg:col-span-3">
-              <label htmlFor="rit-klien" className="block text-xs font-semibold text-slate-300">
+              <label htmlFor="rit-klien" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
                 Klien / Perusahaan Pemberi Muatan
               </label>
               <select
                 id="rit-klien"
                 value={form.clientId}
                 onChange={(e) => setForm((p) => ({ ...p, clientId: e.target.value }))}
-                className="mt-1.5 w-full sm:max-w-md min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="mt-1.5 w-full sm:max-w-md min-h-[42px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 text-sm text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               >
                 <option value="">-- Klien Umum / Default --</option>
                 {clients.map((c) => (
@@ -686,8 +686,8 @@ export function TambahRitaseView({
           )}
 
           <div className="sm:col-span-2 lg:col-span-1">
-            <label htmlFor="rit-muatan" className="block text-xs font-semibold text-slate-300">
-              Jenis Muatan <span className="text-rose-400">*</span>
+            <label htmlFor="rit-muatan" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
+              Jenis Muatan <span className="text-rose-700 dark:text-rose-400">*</span>
             </label>
             <input
               id="rit-muatan"
@@ -697,7 +697,7 @@ export function TambahRitaseView({
               value={form.jenisMuatan}
               onChange={(e) => setForm((p) => ({ ...p, jenisMuatan: e.target.value }))}
               placeholder="Pilih tombol atau ketik muatan..."
-              className="mt-1.5 w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="mt-1.5 w-full min-h-[42px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 text-sm text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             />
             <datalist id="commodity-presets">
               {COMMODITY_PRESETS.map((item) => (
@@ -706,8 +706,8 @@ export function TambahRitaseView({
             </datalist>
           </div>
 
-          <div className="sm:col-span-2 lg:col-span-3 rounded-lg border border-slate-800 bg-slate-950/70 px-3.5 py-2.5">
-            <div className="text-[11px] font-medium text-slate-400">
+          <div className="sm:col-span-2 lg:col-span-3 rounded-lg border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 px-3.5 py-2.5">
+            <div className="text-[11px] font-medium text-stone-500 dark:text-zinc-400">
               Pilih cepat Jenis Muatan:
             </div>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -720,8 +720,8 @@ export function TambahRitaseView({
                     onClick={() => setForm((p) => ({ ...p, jenisMuatan: item }))}
                     className={`min-h-[30px] rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
                       active
-                        ? 'border-blue-500 bg-blue-600 text-white'
-                        : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-blue-500 hover:bg-blue-950/60 hover:text-blue-300'
+                        ? 'border-teal-700 bg-teal-800 text-white'
+                        : 'border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-stone-800 dark:text-zinc-200 hover:border-teal-600 hover:bg-teal-50 hover:text-teal-900'
                     }`}
                   >
                     {item}
@@ -732,8 +732,8 @@ export function TambahRitaseView({
           </div>
 
           {vendorFleetSuggestions.pairs.length > 0 && (
-            <div className="sm:col-span-2 lg:col-span-3 rounded-lg border border-slate-800 bg-slate-950/70 px-3.5 py-2.5">
-              <div className="text-[11px] font-medium text-slate-400">
+            <div className="sm:col-span-2 lg:col-span-3 rounded-lg border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 px-3.5 py-2.5">
+              <div className="text-[11px] font-medium text-stone-500 dark:text-zinc-400">
                 Isi cepat Nopol &amp; Sopir dari riwayat vendor:
               </div>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -748,7 +748,7 @@ export function TambahRitaseView({
                         namaSopir: pair.namaSopir,
                       }))
                     }
-                    className="inline-flex min-h-[30px] items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-200 transition-colors hover:border-blue-500 hover:bg-blue-950/60 hover:text-blue-300"
+                    className="inline-flex min-h-[30px] items-center gap-1.5 rounded-md border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2.5 py-1 text-xs font-medium text-stone-800 dark:text-zinc-200 transition-colors hover:border-teal-600 hover:bg-teal-50 hover:text-teal-900"
                   >
                     <span className="font-mono font-semibold">{pair.nopol}</span>
                     <span aria-hidden="true" className="text-slate-600">
@@ -763,8 +763,8 @@ export function TambahRitaseView({
 
           <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="rit-nopol" className="block text-xs font-semibold text-slate-300">
-                Nopol Kendaraan <span className="text-rose-400">*</span>
+              <label htmlFor="rit-nopol" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
+                Nopol Kendaraan <span className="text-rose-700 dark:text-rose-400">*</span>
               </label>
               <input
                 id="rit-nopol"
@@ -774,7 +774,7 @@ export function TambahRitaseView({
                 value={form.nopol}
                 onChange={(e) => handleNopolChange(e.target.value)}
                 placeholder="Contoh: L 9421 UX"
-                className="mt-1.5 w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm uppercase text-slate-100 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="mt-1.5 w-full min-h-[42px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 font-mono text-sm uppercase text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               />
               <datalist id="nopol-history">
                 {vendorFleetSuggestions.nopols.map((np) => (
@@ -784,8 +784,8 @@ export function TambahRitaseView({
             </div>
 
             <div>
-              <label htmlFor="rit-sopir" className="block text-xs font-semibold text-slate-300">
-                Nama Sopir <span className="text-rose-400">*</span>
+              <label htmlFor="rit-sopir" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
+                Nama Sopir <span className="text-rose-700 dark:text-rose-400">*</span>
               </label>
               <input
                 id="rit-sopir"
@@ -795,7 +795,7 @@ export function TambahRitaseView({
                 value={form.namaSopir}
                 onChange={(e) => setForm((p) => ({ ...p, namaSopir: e.target.value }))}
                 placeholder="Contoh: Slamet Riyadi"
-                className="mt-1.5 w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="mt-1.5 w-full min-h-[42px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 text-sm text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               />
               <datalist id="driver-history">
                 {vendorFleetSuggestions.drivers.map((drv) => (
@@ -806,8 +806,8 @@ export function TambahRitaseView({
           </div>
 
           <div>
-            <label htmlFor="rit-muat" className="block text-xs font-semibold text-slate-300">
-              Lokasi Muat <span className="text-rose-400">*</span>
+            <label htmlFor="rit-muat" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
+              Lokasi Muat <span className="text-rose-700 dark:text-rose-400">*</span>
             </label>
             <input
               id="rit-muat"
@@ -817,7 +817,7 @@ export function TambahRitaseView({
               value={form.lokasiMuat}
               onChange={(e) => setForm((p) => ({ ...p, lokasiMuat: e.target.value }))}
               placeholder="Pelabuhan / Gudang Asal"
-              className="mt-1.5 w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="mt-1.5 w-full min-h-[42px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 text-sm text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             />
             <datalist id="lokasi-muat-history">
               {vendorFleetSuggestions.lokasiMuats.map((loc) => (
@@ -827,8 +827,8 @@ export function TambahRitaseView({
           </div>
 
           <div>
-            <label htmlFor="rit-bongkar" className="block text-xs font-semibold text-slate-300">
-              Lokasi Bongkar <span className="text-rose-400">*</span>
+            <label htmlFor="rit-bongkar" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
+              Lokasi Bongkar <span className="text-rose-700 dark:text-rose-400">*</span>
             </label>
             <input
               id="rit-bongkar"
@@ -838,7 +838,7 @@ export function TambahRitaseView({
               value={form.lokasiBongkar}
               onChange={(e) => setForm((p) => ({ ...p, lokasiBongkar: e.target.value }))}
               placeholder="Pabrik / Gudang Tujuan"
-              className="mt-1.5 w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="mt-1.5 w-full min-h-[42px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 text-sm text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             />
             <datalist id="lokasi-bongkar-history">
               {vendorFleetSuggestions.lokasiBongkars.map((loc) => (
@@ -849,8 +849,8 @@ export function TambahRitaseView({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="rit-bmuat" className="block text-xs font-semibold text-slate-300">
-                Berat Muat (Kg) <span className="text-[11px] font-normal text-slate-400">(Opsional)</span>
+              <label htmlFor="rit-bmuat" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
+                Berat Muat (Kg) <span className="text-[11px] font-normal text-stone-500 dark:text-zinc-400">(Opsional)</span>
               </label>
               <input
                 id="rit-bmuat"
@@ -860,13 +860,13 @@ export function TambahRitaseView({
                 value={form.beratMuatKg}
                 onChange={(e) => setForm((p) => ({ ...p, beratMuatKg: e.target.value }))}
                 placeholder="Isi setelah muat"
-                className="mt-1.5 w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 tabular-nums placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="mt-1.5 w-full min-h-[42px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 font-mono text-sm text-stone-900 dark:text-zinc-100 tabular-nums placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               />
             </div>
 
             <div>
-              <label htmlFor="rit-bbongkar" className="block text-xs font-semibold text-slate-300">
-                Berat Bongkar (Kg) <span className="text-[11px] font-normal text-slate-400">(Opsional)</span>
+              <label htmlFor="rit-bbongkar" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
+                Berat Bongkar (Kg) <span className="text-[11px] font-normal text-stone-500 dark:text-zinc-400">(Opsional)</span>
               </label>
               <input
                 id="rit-bbongkar"
@@ -876,14 +876,14 @@ export function TambahRitaseView({
                 value={form.beratBongkarKg}
                 onChange={(e) => setForm((p) => ({ ...p, beratBongkarKg: e.target.value }))}
                 placeholder="Isi setelah bongkar"
-                className="mt-1.5 w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 tabular-nums placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="mt-1.5 w-full min-h-[42px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 font-mono text-sm text-stone-900 dark:text-zinc-100 tabular-nums placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="rit-pusat" className="block text-xs font-semibold text-slate-300">
-              Harga Pusat per Kg (Rp) <span className="text-rose-400">*</span>
+            <label htmlFor="rit-pusat" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
+              Harga Pusat per Kg (Rp) <span className="text-rose-700 dark:text-rose-400">*</span>
             </label>
             <input
               id="rit-pusat"
@@ -894,13 +894,13 @@ export function TambahRitaseView({
               value={form.hargaPusatPerKg}
               onChange={(e) => setForm((p) => ({ ...p, hargaPusatPerKg: e.target.value }))}
               placeholder="Contoh: 245 (lebih tinggi)"
-              className="mt-1.5 w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="mt-1.5 w-full min-h-[42px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 font-mono text-sm text-stone-900 dark:text-zinc-100 tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             />
           </div>
 
           <div>
-            <label htmlFor="rit-vendor-rate" className="block text-xs font-semibold text-slate-300">
-              Harga Jual ke Vendor per Kg (Rp) <span className="text-rose-400">*</span>
+            <label htmlFor="rit-vendor-rate" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
+              Harga Jual ke Vendor per Kg (Rp) <span className="text-rose-700 dark:text-rose-400">*</span>
             </label>
             <input
               id="rit-vendor-rate"
@@ -911,18 +911,18 @@ export function TambahRitaseView({
               value={form.hargaJualVendorPerKg}
               onChange={(e) => setForm((p) => ({ ...p, hargaJualVendorPerKg: e.target.value }))}
               placeholder="Contoh: 210 (lebih murah)"
-              className="mt-1.5 w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="mt-1.5 w-full min-h-[42px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 font-mono text-sm text-stone-900 dark:text-zinc-100 tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             />
           </div>
 
           <div className="flex flex-col justify-end">
-            <div className="rounded-lg border border-slate-800 bg-slate-950 px-3.5 py-2.5 text-xs">
-              <span className="text-slate-400">Selisih Margin / Kg: </span>
+            <div className="rounded-lg border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 px-3.5 py-2.5 text-xs">
+              <span className="text-stone-500 dark:text-zinc-400">Selisih Margin / Kg: </span>
               <span
                 className={`font-mono font-bold tabular-nums ${
                   (Number(form.hargaPusatPerKg) || 0) - (Number(form.hargaJualVendorPerKg) || 0) >= 0
-                    ? 'text-emerald-400'
-                    : 'text-rose-400'
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-rose-700 dark:text-rose-400'
                 }`}
               >
                 {formatRp(
@@ -934,11 +934,11 @@ export function TambahRitaseView({
           </div>
 
           {suggestedRate && (
-            <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-800/60 bg-blue-950/30 px-3.5 py-2.5 text-xs">
-              <div className="flex items-center gap-2 text-blue-200">
-                <Sparkles className="h-4 w-4 text-blue-400 shrink-0" />
+            <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-teal-200 bg-teal-50/70 px-3.5 py-2.5 text-xs">
+              <div className="flex items-center gap-2 text-teal-900">
+                <Sparkles className="h-4 w-4 text-teal-700 shrink-0" />
                 <span>
-                  <strong className="text-blue-100">Tarif Terakhir ({suggestedRate.label}):</strong>{' '}
+                  <strong className="text-teal-900">Tarif Terakhir ({suggestedRate.label}):</strong>{' '}
                   <span className="font-mono">
                     Pusat {formatRp(suggestedRate.hargaPusat)}/Kg · Vendor{' '}
                     {formatRp(suggestedRate.hargaVendor)}/Kg · Tol. Susut{' '}
@@ -960,7 +960,7 @@ export function TambahRitaseView({
                         : p.hargaClaimSusutPerKg,
                   }))
                 }
-                className="inline-flex min-h-[30px] items-center rounded-md bg-blue-600 px-3 py-1 text-xs font-semibold text-white hover:bg-blue-500 whitespace-nowrap"
+                className="inline-flex min-h-[30px] items-center rounded-md bg-teal-800 px-3 py-1 text-xs font-semibold text-white hover:bg-teal-900 whitespace-nowrap"
               >
                 Pakai Tarif Ini
               </button>
@@ -969,7 +969,7 @@ export function TambahRitaseView({
 
           <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div>
-              <label htmlFor="rit-uangjalan" className="block text-xs font-semibold text-slate-300">
+              <label htmlFor="rit-uangjalan" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
                 Uang Jalan / DP Awal (Rp)
               </label>
               <input
@@ -979,7 +979,7 @@ export function TambahRitaseView({
                 step="1000"
                 value={form.uangJalan}
                 onChange={(e) => setForm((p) => ({ ...p, uangJalan: e.target.value }))}
-                className="mt-1.5 w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="mt-1.5 w-full min-h-[42px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 font-mono text-sm text-stone-900 dark:text-zinc-100 tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               />
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {UJ_PRESETS.map((amt) => {
@@ -991,8 +991,8 @@ export function TambahRitaseView({
                       onClick={() => setForm((p) => ({ ...p, uangJalan: String(amt) }))}
                       className={`min-h-[30px] rounded-md border px-2.5 py-1 font-mono text-xs font-semibold tabular-nums transition-colors ${
                         active
-                          ? 'border-blue-500 bg-blue-600 text-white'
-                          : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-blue-500 hover:bg-blue-950/60 hover:text-blue-300'
+                          ? 'border-teal-700 bg-teal-800 text-white'
+                          : 'border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-stone-800 dark:text-zinc-200 hover:border-teal-600 hover:bg-teal-50 hover:text-teal-900'
                       }`}
                     >
                       {formatRp(amt)}
@@ -1002,7 +1002,7 @@ export function TambahRitaseView({
                 <button
                   type="button"
                   onClick={() => setForm((p) => ({ ...p, uangJalan: '0' }))}
-                  className="min-h-[30px] rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                  className="min-h-[30px] rounded-md border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2.5 py-1 text-xs font-medium text-stone-500 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100"
                 >
                   Reset 0
                 </button>
@@ -1010,7 +1010,7 @@ export function TambahRitaseView({
             </div>
 
             <div className="sm:col-span-1 lg:col-span-2">
-              <span className="block text-xs font-semibold text-slate-300">
+              <span className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
                 Sumber Pembayaran Uang Jalan
               </span>
               <div className="mt-1.5 grid grid-cols-2 gap-2">
@@ -1019,8 +1019,8 @@ export function TambahRitaseView({
                   onClick={() => setForm((p) => ({ ...p, sumberUangJalan: 'Broker' }))}
                   className={`min-h-[42px] rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors ${
                     form.sumberUangJalan === 'Broker'
-                      ? 'border-blue-500 bg-blue-950/70 text-blue-200'
-                      : 'border-slate-700 bg-slate-950 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                      ? 'border-teal-700 bg-teal-50 text-teal-900'
+                      : 'border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 text-stone-500 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
                   }`}
                 >
                   <div>Dari Broker</div>
@@ -1032,8 +1032,8 @@ export function TambahRitaseView({
                   onClick={() => setForm((p) => ({ ...p, sumberUangJalan: 'Pusat' }))}
                   className={`min-h-[42px] rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors ${
                     form.sumberUangJalan === 'Pusat'
-                      ? 'border-amber-500 bg-amber-950/70 text-amber-200'
-                      : 'border-slate-700 bg-slate-950 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                      ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/45 text-amber-900 dark:text-amber-200'
+                      : 'border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 text-stone-500 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
                   }`}
                 >
                   <div>Dari Pusat</div>
@@ -1043,8 +1043,8 @@ export function TambahRitaseView({
             </div>
 
             {form.sumberUangJalan === 'Pusat' && (
-              <div className="sm:col-span-2 lg:col-span-3 rounded-lg border border-amber-800/60 bg-amber-950/20 p-3.5 space-y-3">
-                <span className="block text-xs font-semibold text-amber-200">
+              <div className="sm:col-span-2 lg:col-span-3 rounded-lg border border-amber-200 dark:border-amber-800/70 bg-amber-50/60 dark:bg-amber-950/30 p-3.5 space-y-3">
+                <span className="block text-xs font-semibold text-amber-900 dark:text-amber-200">
                   Penyaluran Uang Jalan dari Pusat
                 </span>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1059,8 +1059,8 @@ export function TambahRitaseView({
                     }
                     className={`min-h-[44px] rounded-lg border px-3.5 py-2 text-left text-xs font-semibold transition-colors ${
                       form.ujPusatMode === 'Transfer ke Vendor'
-                        ? 'border-emerald-500 bg-emerald-950/70 text-emerald-200'
-                        : 'border-slate-700 bg-slate-950 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                        ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/45 text-emerald-800 dark:text-emerald-300'
+                        : 'border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 text-stone-500 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
                     }`}
                   >
                     <div>Transfer Semua ke Vendor</div>
@@ -1083,8 +1083,8 @@ export function TambahRitaseView({
                     }
                     className={`min-h-[44px] rounded-lg border px-3.5 py-2 text-left text-xs font-semibold transition-colors ${
                       form.ujPusatMode === 'Di Hold Broker'
-                        ? 'border-amber-500 bg-amber-950/80 text-amber-200'
-                        : 'border-slate-700 bg-slate-950 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                        ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/45 text-amber-900 dark:text-amber-200'
+                        : 'border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 text-stone-500 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
                     }`}
                   >
                     <div>Di Hold Broker (Sebagian / Semua)</div>
@@ -1100,7 +1100,7 @@ export function TambahRitaseView({
                       <div className="flex items-center justify-between gap-2">
                         <label
                           htmlFor="rit-uj-hold"
-                          className="block text-xs font-semibold text-amber-100"
+                          className="block text-xs font-semibold text-amber-900 dark:text-amber-200"
                         >
                           Nominal UJ Di Hold Broker (Rp)
                         </label>
@@ -1112,7 +1112,7 @@ export function TambahRitaseView({
                               uangJalanHoldBroker: String(Math.max(0, Number(p.uangJalan) || 0)),
                             }))
                           }
-                          className="rounded border border-amber-600/70 bg-amber-900/50 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-800/70 whitespace-nowrap"
+                          className="rounded border border-amber-300/70 bg-amber-100 dark:bg-amber-900/45 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-800/70 whitespace-nowrap"
                         >
                           Hold Semua
                         </button>
@@ -1138,22 +1138,22 @@ export function TambahRitaseView({
                           }));
                         }}
                         placeholder="0"
-                        className="mt-1.5 w-full min-h-[42px] rounded-lg border border-amber-700/80 bg-slate-950 px-3 py-2 font-mono text-sm text-amber-100 tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                        className="mt-1.5 w-full min-h-[42px] rounded-lg border border-amber-300 dark:border-amber-700/80 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 font-mono text-sm text-amber-900 dark:text-amber-200 tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                       />
                       {(Number(form.uangJalanHoldBroker) || 0) > (Number(form.uangJalan) || 0) && (
-                        <p className="mt-1 text-[11px] text-rose-400">
+                        <p className="mt-1 text-[11px] text-rose-700 dark:text-rose-400">
                           Melebihi total UJ Pusat; otomatis dibatasi maksimal {formatRp(Number(form.uangJalan) || 0)}.
                         </p>
                       )}
                     </div>
 
                     <div className="flex flex-col justify-end">
-                      <div className="rounded-lg border border-slate-800 bg-slate-950 px-3.5 py-2.5 text-xs">
-                        <div className="text-slate-400">Otomatis Ditransfer ke Vendor (Potong Nota):</div>
-                        <div className="mt-1 font-mono text-sm font-bold text-emerald-400 tabular-nums">
+                      <div className="rounded-lg border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 px-3.5 py-2.5 text-xs">
+                        <div className="text-stone-500 dark:text-zinc-400">Otomatis Ditransfer ke Vendor (Potong Nota):</div>
+                        <div className="mt-1 font-mono text-sm font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
                           {formatRp(liveMetrics.uangJalanVendor)}
                         </div>
-                        <div className="mt-0.5 text-[10px] text-slate-400 font-mono tabular-nums">
+                        <div className="mt-0.5 text-[10px] text-stone-500 dark:text-zinc-400 font-mono tabular-nums">
                           Total UJ {formatRp(liveMetrics.uangJalan)} − Hold {formatRp(liveMetrics.uangJalanHoldBroker)}
                         </div>
                       </div>
@@ -1166,9 +1166,9 @@ export function TambahRitaseView({
 
           <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
-              <label htmlFor="rit-gto" className="block text-xs font-semibold text-slate-300">
+              <label htmlFor="rit-gto" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
                 Biaya Kartu GTO (Rp){' '}
-                <span className="text-[11px] font-normal text-slate-400">(Opsional)</span>
+                <span className="text-[11px] font-normal text-stone-500 dark:text-zinc-400">(Opsional)</span>
               </label>
               <input
                 id="rit-gto"
@@ -1178,17 +1178,17 @@ export function TambahRitaseView({
                 value={form.biayaKartuGto}
                 onChange={(e) => setForm((p) => ({ ...p, biayaKartuGto: e.target.value }))}
                 placeholder="0 (kosongkan jika tidak pakai)"
-                className="mt-1.5 w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 tabular-nums placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="mt-1.5 w-full min-h-[42px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 font-mono text-sm text-stone-900 dark:text-zinc-100 tabular-nums placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               />
-              <p className="mt-1 text-[11px] text-slate-400">
+              <p className="mt-1 text-[11px] text-stone-500 dark:text-zinc-400">
                 Jika &gt; 0, otomatis ditagihkan ke vendor di Nota.
               </p>
             </div>
 
             <div>
-              <label htmlFor="rit-toleransi" className="block text-xs font-semibold text-slate-300">
+              <label htmlFor="rit-toleransi" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
                 Toleransi Susut Pabrik (%){' '}
-                <span className="text-[11px] font-normal text-slate-400">(Default 0,3%)</span>
+                <span className="text-[11px] font-normal text-stone-500 dark:text-zinc-400">(Default 0,3%)</span>
               </label>
               <input
                 id="rit-toleransi"
@@ -1199,17 +1199,17 @@ export function TambahRitaseView({
                 value={form.toleransiSusutPersen}
                 onChange={(e) => setForm((p) => ({ ...p, toleransiSusutPersen: e.target.value }))}
                 placeholder="0.3"
-                className="mt-1.5 w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 tabular-nums placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="mt-1.5 w-full min-h-[42px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 font-mono text-sm text-stone-900 dark:text-zinc-100 tabular-nums placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               />
-              <p className="mt-1 text-[11px] text-slate-400">
+              <p className="mt-1 text-[11px] text-stone-500 dark:text-zinc-400">
                 Aturan pabrik tujuan (0,2 / 0,3 / 0,5). Isi 0 jika tanpa toleransi.
               </p>
             </div>
 
             <div>
-              <label htmlFor="rit-harga-claim" className="block text-xs font-semibold text-slate-300">
+              <label htmlFor="rit-harga-claim" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
                 Harga Claim Susut / Kg (Rp){' '}
-                <span className="text-[11px] font-normal text-slate-400">(Opsional)</span>
+                <span className="text-[11px] font-normal text-stone-500 dark:text-zinc-400">(Opsional)</span>
               </label>
               <input
                 id="rit-harga-claim"
@@ -1219,9 +1219,9 @@ export function TambahRitaseView({
                 value={form.hargaClaimSusutPerKg}
                 onChange={(e) => setForm((p) => ({ ...p, hargaClaimSusutPerKg: e.target.value }))}
                 placeholder="Contoh: 8000"
-                className="mt-1.5 w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 tabular-nums placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="mt-1.5 w-full min-h-[42px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 font-mono text-sm text-stone-900 dark:text-zinc-100 tabular-nums placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               />
-              <p className="mt-1 text-[11px] text-slate-400">
+              <p className="mt-1 text-[11px] text-stone-500 dark:text-zinc-400">
                 Harga barang/Kg bila susut melewati toleransi (otomatis terisi di Nota).
               </p>
             </div>
@@ -1229,8 +1229,8 @@ export function TambahRitaseView({
         </div>
 
         {priceWarning && (
-          <div className="flex items-center gap-2 rounded-lg border border-rose-700/60 bg-rose-950/50 px-4 py-2.5 text-xs text-rose-200">
-            <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
+          <div className="flex items-center gap-2 rounded-lg border border-rose-700/60 bg-rose-50 dark:bg-rose-950/45 px-4 py-2.5 text-xs text-rose-900 dark:text-rose-200">
+            <AlertTriangle className="h-4 w-4 text-rose-700 dark:text-rose-400 shrink-0" />
             <span>
               Perhatian: Harga Jual ke Vendor saat ini lebih besar daripada Harga Pusat sehingga keuntungan bernilai minus.
             </span>
@@ -1238,9 +1238,9 @@ export function TambahRitaseView({
         )}
 
         {/* Live Calculation Strip */}
-        <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-800 bg-slate-950 p-4 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 rounded-xl border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 p-4 sm:grid-cols-4">
           <div>
-            <div className="text-[11px] font-medium text-slate-400">
+            <div className="text-[11px] font-medium text-stone-500 dark:text-zinc-400">
               {liveMetrics.isSelesaiBongkar ? 'Selisih Susut Timbang' : 'Status Timbangan'}
             </div>
             {liveMetrics.isSelesaiBongkar ? (
@@ -1250,8 +1250,8 @@ export function TambahRitaseView({
                     liveMetrics.susutKg > 0 &&
                     (Number(form.beratMuatKg) || 0) > 0 &&
                     liveMetrics.susutPersen > liveMetrics.toleransiSusutPersen
-                      ? 'text-amber-400'
-                      : 'text-emerald-400'
+                      ? 'text-amber-700 dark:text-amber-400'
+                      : 'text-emerald-700 dark:text-emerald-400'
                   }`}
                 >
                   {(Number(form.beratMuatKg) || 0) <= 0
@@ -1263,7 +1263,7 @@ export function TambahRitaseView({
                     : '0 Kg (0,00%)'}
                 </div>
                 {(Number(form.beratMuatKg) || 0) > 0 && (
-                  <div className="text-[10px] font-mono text-slate-400">
+                  <div className="text-[10px] font-mono text-stone-500 dark:text-zinc-400">
                     Tol. {String(liveMetrics.toleransiSusutPersen).replace('.', ',')}% (
                     {formatRibuan(
                       Math.round(
@@ -1275,7 +1275,7 @@ export function TambahRitaseView({
                 )}
               </>
             ) : (
-              <div className="mt-1 text-xs font-semibold text-amber-400">
+              <div className="mt-1 text-xs font-semibold text-amber-700 dark:text-amber-400">
                 {liveMetrics.timbanganStatus === 'Dalam Perjalanan'
                   ? `Sudah Muat ${formatRibuan(Number(form.beratMuatKg) || 0)} Kg · Menunggu Bongkar`
                   : 'Menunggu Timbang Muat'}
@@ -1284,50 +1284,50 @@ export function TambahRitaseView({
           </div>
 
           <div>
-            <div className="text-[11px] font-medium text-slate-400">
+            <div className="text-[11px] font-medium text-stone-500 dark:text-zinc-400">
               {form.sumberUangJalan === 'Pusat'
                 ? 'Sisa Tagihan Pusat (Potong UJ)'
                 : 'Tagihan dari Pusat'}
             </div>
-            <div className="mt-1 font-mono text-sm font-bold text-slate-100 tabular-nums">
+            <div className="mt-1 font-mono text-sm font-bold text-stone-900 dark:text-zinc-100 tabular-nums">
               {liveMetrics.isSelesaiBongkar ? formatRp(liveMetrics.tagihanPusat) : 'Menunggu Bongkar'}
             </div>
             {liveMetrics.isSelesaiBongkar && form.sumberUangJalan === 'Pusat' && liveMetrics.uangJalan > 0 && (
-              <div className="text-[10px] text-amber-300 font-mono">
+              <div className="text-[10px] text-amber-800 dark:text-amber-300 font-mono">
                 Bruto {formatRp(liveMetrics.tagihanBrutoPusat)} − UJ {formatRp(liveMetrics.uangJalan)}
               </div>
             )}
           </div>
 
           <div>
-            <div className="text-[11px] font-medium text-slate-400">Ongkos ke Vendor</div>
-            <div className="mt-1 font-mono text-sm font-bold text-slate-100 tabular-nums">
+            <div className="text-[11px] font-medium text-stone-500 dark:text-zinc-400">Ongkos ke Vendor</div>
+            <div className="mt-1 font-mono text-sm font-bold text-stone-900 dark:text-zinc-100 tabular-nums">
               {liveMetrics.isSelesaiBongkar
                 ? formatRp(liveMetrics.jumlahOngkosVendor)
                 : 'Menunggu Bongkar'}
             </div>
             {form.sumberUangJalan === 'Pusat' &&
               liveMetrics.uangJalanHoldBroker > 0 && (
-                <div className="text-[10px] text-amber-300 font-mono">
+                <div className="text-[10px] text-amber-800 dark:text-amber-300 font-mono">
                   Tf Vendor {formatRp(liveMetrics.uangJalanVendor)} · Hold {formatRp(liveMetrics.uangJalanHoldBroker)}
                 </div>
               )}
             {liveMetrics.biayaKartuGto > 0 && (
-              <div className="text-[10px] text-amber-300 font-mono">
+              <div className="text-[10px] text-amber-800 dark:text-amber-300 font-mono">
                 Pot. GTO: {formatRp(liveMetrics.biayaKartuGto)}
               </div>
             )}
           </div>
 
           <div>
-            <div className="text-[11px] font-medium text-slate-400">Keuntungan (Sisa Pusat)</div>
+            <div className="text-[11px] font-medium text-stone-500 dark:text-zinc-400">Keuntungan (Sisa Pusat)</div>
             <div
               className={`mt-1 font-mono text-sm font-bold tabular-nums ${
                 !liveMetrics.isSelesaiBongkar
-                  ? 'text-slate-400'
+                  ? 'text-stone-500 dark:text-zinc-400'
                   : liveMetrics.keuntungan >= 0
-                  ? 'text-emerald-400'
-                  : 'text-rose-400'
+                  ? 'text-emerald-700 dark:text-emerald-400'
+                  : 'text-rose-700 dark:text-rose-400'
               }`}
             >
               {liveMetrics.isSelesaiBongkar ? formatRp(liveMetrics.keuntungan) : '-'}
@@ -1338,14 +1338,14 @@ export function TambahRitaseView({
         {/* Status Controls */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div>
-            <label htmlFor="rit-doc-status" className="block text-xs font-semibold text-slate-300">
+            <label htmlFor="rit-doc-status" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
               Status Dokumen (SJ &amp; Timbangan)
             </label>
             <select
               id="rit-doc-status"
               value={form.docStatus}
               onChange={(e) => setForm((p) => ({ ...p, docStatus: e.target.value as DocStatus }))}
-              className="mt-1.5 w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="mt-1.5 w-full min-h-[42px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 text-sm text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             >
               <option value="SJ & Tiket Timbang Belum Balik">SJ &amp; Tiket Timbang Belum Balik</option>
               <option value="SJ & Tiket Timbang Lengkap">SJ &amp; Tiket Timbang Lengkap</option>
@@ -1353,7 +1353,7 @@ export function TambahRitaseView({
           </div>
 
           <div>
-            <label htmlFor="rit-vendor-pay" className="block text-xs font-semibold text-slate-300">
+            <label htmlFor="rit-vendor-pay" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
               Status Pembayaran ke Vendor
             </label>
             <select
@@ -1365,7 +1365,7 @@ export function TambahRitaseView({
                   vendorPaymentStatus: e.target.value as VendorPaymentStatus,
                 }))
               }
-              className="mt-1.5 w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="mt-1.5 w-full min-h-[42px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 text-sm text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             >
               <option value="Belum Lunas">Belum Lunas</option>
               <option value="Lunas">Lunas</option>
@@ -1373,7 +1373,7 @@ export function TambahRitaseView({
           </div>
 
           <div>
-            <label htmlFor="rit-pusat-pay" className="block text-xs font-semibold text-slate-300">
+            <label htmlFor="rit-pusat-pay" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
               Status Pembayaran dari Pusat
             </label>
             <select
@@ -1385,7 +1385,7 @@ export function TambahRitaseView({
                   pusatPaymentStatus: e.target.value as PusatPaymentStatus,
                 }))
               }
-              className="mt-1.5 w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="mt-1.5 w-full min-h-[42px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 text-sm text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             >
               <option value="Belum Dibayar Pusat">Belum Dibayar Pusat</option>
               <option value="Sudah Dibayar Pusat">Sudah Dibayar Pusat</option>
@@ -1394,7 +1394,7 @@ export function TambahRitaseView({
         </div>
 
         {/* Lampiran Foto SJ Muat & SJ Bongkar (Opsional) */}
-        <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3">
+        <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 p-4 space-y-3">
           <input
             ref={camMuatRef}
             type="file"
@@ -1430,30 +1430,30 @@ export function TambahRitaseView({
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="text-xs font-semibold text-slate-200">
+              <div className="text-xs font-semibold text-stone-800 dark:text-zinc-200">
                 Foto Surat Jalan Muat &amp; Bongkar{' '}
-                <span className="font-normal text-slate-400">(Opsional — boleh dikosongkan)</span>
+                <span className="font-normal text-stone-500 dark:text-zinc-400">(Opsional — boleh dikosongkan)</span>
               </div>
-              <p className="mt-0.5 text-[11px] text-slate-400">
+              <p className="mt-0.5 text-[11px] text-stone-500 dark:text-zinc-400">
                 Bisa diisi sebagian (SJ Muat dulu saat berangkat, SJ Bongkar menyusul setelah bongkar) atau tidak diisi sama sekali.
               </p>
             </div>
           </div>
 
           {editingRitase ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-900/70 px-3.5 py-2.5 text-xs">
-              <div className="text-slate-300">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 px-3.5 py-2.5 text-xs">
+              <div className="text-stone-700 dark:text-zinc-300">
                 Terlampir saat ini:{' '}
-                <span className="font-mono font-semibold text-blue-300">
+                <span className="font-mono font-semibold text-teal-800">
                   SJ Muat ({editingRitase.sjMuatPhotoCount || 0})
                 </span>{' '}
                 ·{' '}
-                <span className="font-mono font-semibold text-emerald-300">
+                <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
                   SJ Bongkar ({editingRitase.sjBongkarPhotoCount || 0})
                 </span>
                 {(editingRitase.sjPhotoCount || 0) >
                   (editingRitase.sjMuatPhotoCount || 0) + (editingRitase.sjBongkarPhotoCount || 0) && (
-                  <span className="ml-1.5 text-slate-400">
+                  <span className="ml-1.5 text-stone-500 dark:text-zinc-400">
                     (Total {editingRitase.sjPhotoCount} foto)
                   </span>
                 )}
@@ -1462,7 +1462,7 @@ export function TambahRitaseView({
                 <button
                   type="button"
                   onClick={() => onOpenSjPhotos(editingRitase)}
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-blue-700 bg-blue-950/70 px-3 py-1 text-xs font-semibold text-blue-200 hover:bg-blue-900/60"
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-teal-300 bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-900 hover:bg-teal-100"
                 >
                   <Camera className="h-3.5 w-3.5" />
                   Kelola Foto SJ Muat / Bongkar
@@ -1472,13 +1472,13 @@ export function TambahRitaseView({
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {/* Foto SJ Muat */}
-              <div className="rounded-lg border border-blue-900/50 bg-slate-900/70 p-3 space-y-2.5">
+              <div className="rounded-lg border border-blue-900/50 bg-stone-50 dark:bg-zinc-950/80 p-3 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-200">
-                    <Truck className="h-3.5 w-3.5 text-blue-400" />
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-900">
+                    <Truck className="h-3.5 w-3.5 text-teal-700" />
                     Foto SJ Muat (Opsional)
                   </span>
-                  <span className="font-mono text-[11px] text-slate-400">
+                  <span className="font-mono text-[11px] text-stone-500 dark:text-zinc-400">
                     {pendingMuatFiles.length} dipilih
                   </span>
                 </div>
@@ -1486,7 +1486,7 @@ export function TambahRitaseView({
                   <button
                     type="button"
                     onClick={() => camMuatRef.current?.click()}
-                    className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg bg-blue-600/90 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-500"
+                    className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg bg-blue-600/90 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-900"
                   >
                     <Camera className="h-3.5 w-3.5" />
                     Kamera
@@ -1494,9 +1494,9 @@ export function TambahRitaseView({
                   <button
                     type="button"
                     onClick={() => galMuatRef.current?.click()}
-                    className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+                    className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-2.5 py-1.5 text-xs font-semibold text-stone-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800"
                   >
-                    <ImagePlus className="h-3.5 w-3.5 text-blue-400" />
+                    <ImagePlus className="h-3.5 w-3.5 text-teal-700" />
                     Galeri / File
                   </button>
                 </div>
@@ -1505,7 +1505,7 @@ export function TambahRitaseView({
                     {pendingMuatFiles.map((item) => (
                       <div
                         key={item.id}
-                        className="relative h-14 w-14 overflow-hidden rounded-lg border border-slate-700 bg-slate-950"
+                        className="relative h-14 w-14 overflow-hidden rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80"
                       >
                         <img
                           src={item.previewUrl}
@@ -1527,13 +1527,13 @@ export function TambahRitaseView({
               </div>
 
               {/* Foto SJ Bongkar */}
-              <div className="rounded-lg border border-emerald-900/50 bg-slate-900/70 p-3 space-y-2.5">
+              <div className="rounded-lg border border-emerald-900/50 bg-stone-50 dark:bg-zinc-950/80 p-3 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-200">
-                    <PackageCheck className="h-3.5 w-3.5 text-emerald-400" />
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                    <PackageCheck className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                     Foto SJ Bongkar (Opsional)
                   </span>
-                  <span className="font-mono text-[11px] text-slate-400">
+                  <span className="font-mono text-[11px] text-stone-500 dark:text-zinc-400">
                     {pendingBongkarFiles.length} dipilih
                   </span>
                 </div>
@@ -1549,9 +1549,9 @@ export function TambahRitaseView({
                   <button
                     type="button"
                     onClick={() => galBongkarRef.current?.click()}
-                    className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+                    className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-2.5 py-1.5 text-xs font-semibold text-stone-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800"
                   >
-                    <ImagePlus className="h-3.5 w-3.5 text-emerald-400" />
+                    <ImagePlus className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                     Galeri / File
                   </button>
                 </div>
@@ -1560,7 +1560,7 @@ export function TambahRitaseView({
                     {pendingBongkarFiles.map((item) => (
                       <div
                         key={item.id}
-                        className="relative h-14 w-14 overflow-hidden rounded-lg border border-slate-700 bg-slate-950"
+                        className="relative h-14 w-14 overflow-hidden rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80"
                       >
                         <img
                           src={item.previewUrl}
@@ -1584,14 +1584,14 @@ export function TambahRitaseView({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-800 pt-4">
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-stone-200 dark:border-zinc-800 pt-4">
           {editingRitase ? (
             <>
               {onOpenSjPhotos && (
                 <button
                   type="button"
                   onClick={() => onOpenSjPhotos(editingRitase)}
-                  className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg border border-blue-700 bg-blue-950/70 px-4 py-2 text-sm font-semibold text-blue-200 hover:bg-blue-900/60"
+                  className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg border border-teal-300 bg-teal-50 px-4 py-2 text-sm font-semibold text-teal-900 hover:bg-teal-100"
                 >
                   <Camera className="h-4 w-4" />
                   Foto SJ ({editingRitase.sjPhotoCount || 0})
@@ -1603,7 +1603,7 @@ export function TambahRitaseView({
                   onCancelEdit();
                   onGoToDaftar();
                 }}
-                className="inline-flex min-h-[42px] items-center justify-center rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800"
+                className="inline-flex min-h-[42px] items-center justify-center rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-4 py-2 text-sm font-medium text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800"
               >
                 Batal Edit
               </button>
@@ -1615,7 +1615,7 @@ export function TambahRitaseView({
                 clearPendingPhotos();
                 setForm(createInitialFormState(vendors[0]?.id || ''));
               }}
-              className="inline-flex min-h-[42px] items-center justify-center rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800"
+              className="inline-flex min-h-[42px] items-center justify-center rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-4 py-2 text-sm font-medium text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800"
             >
               Reset Form
             </button>
@@ -1628,7 +1628,7 @@ export function TambahRitaseView({
               onClick={() => {
                 void submitRitase(true);
               }}
-              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg border border-emerald-700 bg-emerald-950/70 px-4 py-2 text-sm font-semibold text-emerald-200 transition-colors hover:bg-emerald-900/60 disabled:opacity-50"
+              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg border border-emerald-300 dark:border-emerald-700/80 bg-emerald-50 dark:bg-emerald-950/45 px-4 py-2 text-sm font-semibold text-emerald-800 dark:text-emerald-300 transition-colors hover:bg-emerald-100 dark:hover:bg-emerald-900/60 disabled:opacity-50"
             >
               <Camera className="h-4 w-4" />
               Simpan &amp; Foto SJ
@@ -1638,7 +1638,7 @@ export function TambahRitaseView({
           <button
             type="submit"
             disabled={savingWithPhotos}
-            className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-50"
+            className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg bg-teal-800 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-teal-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-50"
           >
             {editingRitase ? <Save className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
             {savingWithPhotos

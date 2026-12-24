@@ -39,19 +39,19 @@ export class ErrorBoundary extends React.Component<
       }
 
       return (
-        <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-          <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl space-y-4">
-            <div className="flex items-center gap-3 text-amber-400">
+        <div className="min-h-screen bg-stone-50 dark:bg-zinc-950/80 text-stone-900 dark:text-zinc-100 flex items-center justify-center p-6">
+          <div className="w-full max-w-md rounded-2xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-2xl space-y-4">
+            <div className="flex items-center gap-3 text-amber-700 dark:text-amber-400">
               <AlertTriangle className="h-6 w-6 shrink-0" />
-              <h1 className="text-lg font-bold text-slate-100">
+              <h1 className="text-lg font-bold text-stone-900 dark:text-zinc-100">
                 Terjadi Kendala pada Aplikasi
               </h1>
             </div>
-            <p className="text-sm text-slate-300 leading-relaxed">{friendlyHint}</p>
+            <p className="text-sm text-stone-700 dark:text-zinc-300 leading-relaxed">{friendlyHint}</p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500"
+              className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-lg bg-teal-800 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-900"
             >
               <RotateCcw className="h-4 w-4" />
               Muat Ulang Aplikasi

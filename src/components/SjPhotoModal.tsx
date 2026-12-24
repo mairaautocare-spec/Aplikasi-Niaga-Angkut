@@ -110,12 +110,12 @@ export function SjPhotoModal({
   const renderPhotoCard = (photo: RitasePhoto, badgeLabel: string, badgeColorClass: string) => (
     <div
       key={photo.id}
-      className="overflow-hidden rounded-xl border border-slate-800 bg-slate-950 flex flex-col"
+      className="overflow-hidden rounded-xl border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 flex flex-col"
     >
       <button
         type="button"
         onClick={() => setLightboxPhoto(photo)}
-        className="group relative h-40 w-full overflow-hidden bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+        className="group relative h-40 w-full overflow-hidden bg-white dark:bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
       >
         <img
           src={photo.dataUrl}
@@ -135,10 +135,10 @@ export function SjPhotoModal({
 
       <div className="flex items-center justify-between gap-2 p-2.5 text-xs">
         <div className="min-w-0">
-          <div className="truncate font-semibold text-slate-200">
+          <div className="truncate font-semibold text-stone-800 dark:text-zinc-200">
             {photo.caption || photo.fileName}
           </div>
-          <div className="font-mono text-[10px] text-slate-500">
+          <div className="font-mono text-[10px] text-stone-500 dark:text-zinc-400">
             {formatTanggalPendek(photo.createdAt)}
           </div>
         </div>
@@ -148,7 +148,7 @@ export function SjPhotoModal({
             onClick={() => downloadDataUrl(photo.dataUrl, photo.fileName)}
             title="Simpan / Download gambar"
             aria-label="Download gambar"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100"
           >
             <Download className="h-3.5 w-3.5" />
           </button>
@@ -158,7 +158,7 @@ export function SjPhotoModal({
             onClick={() => handleDelete(photo)}
             title="Hapus foto"
             aria-label="Hapus foto"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-800/70 bg-slate-900 text-rose-400 hover:bg-rose-950/60 disabled:opacity-45"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 dark:border-rose-800/70 bg-white dark:bg-zinc-900 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 disabled:opacity-45"
           >
             {deletingId === photo.id ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -214,19 +214,19 @@ export function SjPhotoModal({
         aria-label="Pilih foto SJ Bongkar dari galeri atau file"
       />
 
-      <div className="w-full max-w-3xl max-h-[92vh] flex flex-col rounded-xl border border-slate-800 bg-slate-900 shadow-2xl overflow-hidden">
+      <div className="w-full max-w-3xl max-h-[92vh] flex flex-col rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-slate-800 px-5 py-4">
+        <div className="flex items-start justify-between gap-3 border-b border-stone-200 dark:border-zinc-800 px-5 py-4">
           <div className="min-w-0">
-            <h3 className="flex items-center gap-2 text-base font-bold text-slate-100">
-              <Camera className="h-4 w-4 text-blue-400 shrink-0" />
+            <h3 className="flex items-center gap-2 text-base font-bold text-stone-900 dark:text-zinc-100">
+              <Camera className="h-4 w-4 text-teal-700 shrink-0" />
               <span>Foto Surat Jalan Muat &amp; Bongkar (Opsional)</span>
             </h3>
-            <p className="mt-1 text-xs text-slate-400">
-              <span className="font-mono font-semibold text-blue-400">{ritase.nopol}</span> ·{' '}
+            <p className="mt-1 text-xs text-stone-500 dark:text-zinc-400">
+              <span className="font-mono font-semibold text-teal-700">{ritase.nopol}</span> ·{' '}
               {ritase.namaSopir} · {vendorName} · {formatTanggalPendek(ritase.tanggalMuat)}
             </p>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-stone-500 dark:text-zinc-400">
               {ritase.jenisMuatan} ({ritase.lokasiMuat} → {ritase.lokasiBongkar})
             </p>
           </div>
@@ -234,7 +234,7 @@ export function SjPhotoModal({
             type="button"
             onClick={onClose}
             aria-label="Tutup modal foto SJ"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 text-slate-400 hover:bg-slate-800 hover:text-slate-100 shrink-0"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-stone-300 dark:border-zinc-700 text-stone-500 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100 shrink-0"
           >
             <X className="h-4 w-4" />
           </button>
@@ -243,8 +243,8 @@ export function SjPhotoModal({
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {/* Optional Caption */}
-          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 space-y-2">
-            <label htmlFor="sj-photo-caption" className="block text-xs font-semibold text-slate-300">
+          <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 p-3.5 space-y-2">
+            <label htmlFor="sj-photo-caption" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
               Keterangan Tambahan (Opsional)
             </label>
             <input
@@ -254,35 +254,35 @@ export function SjPhotoModal({
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
               placeholder="Contoh: No. SJ 0123 / Tiket Timbang Pabrik"
-              className="w-full min-h-[38px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="w-full min-h-[38px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-1.5 text-xs text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             />
-            <p className="text-[11px] text-slate-400">
-              Foto bersifat <strong className="text-slate-200">opsional</strong> (bisa diisi SJ Muat saja, SJ Bongkar saja, keduanya, atau dikosongkan). Otomatis dikompres agar ringan &amp; ikut tersimpan di Backup JSON.
+            <p className="text-[11px] text-stone-500 dark:text-zinc-400">
+              Foto bersifat <strong className="text-stone-800 dark:text-zinc-200">opsional</strong> (bisa diisi SJ Muat saja, SJ Bongkar saja, keduanya, atau dikosongkan). Otomatis dikompres agar ringan &amp; ikut tersimpan di Backup JSON.
             </p>
           </div>
 
           {loading ? (
-            <div className="flex items-center justify-center gap-2 py-10 text-xs text-slate-400">
-              <Loader2 className="h-4 w-4 animate-spin text-blue-400" />
+            <div className="flex items-center justify-center gap-2 py-10 text-xs text-stone-500 dark:text-zinc-400">
+              <Loader2 className="h-4 w-4 animate-spin text-teal-700" />
               <span>Memuat foto Surat Jalan...</span>
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {/* Slot 1: Foto SJ Muat */}
-              <div className="rounded-xl border border-blue-900/60 bg-slate-950/60 p-4 space-y-3">
+              <div className="rounded-xl border border-blue-900/60 bg-stone-50 dark:bg-zinc-950/80 p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Truck className="h-4 w-4 text-blue-400 shrink-0" />
+                    <Truck className="h-4 w-4 text-teal-700 shrink-0" />
                     <div>
-                      <div className="text-xs font-bold text-slate-100">
+                      <div className="text-xs font-bold text-stone-900 dark:text-zinc-100">
                         1. Foto SJ Muat
                       </div>
-                      <div className="text-[10px] text-slate-400">
+                      <div className="text-[10px] text-stone-500 dark:text-zinc-400">
                         Opsional · Surat jalan &amp; timbang muat
                       </div>
                     </div>
                   </div>
-                  <span className="rounded-md border border-blue-800 bg-blue-950/70 px-2 py-0.5 font-mono text-[11px] font-semibold text-blue-300">
+                  <span className="rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-teal-800">
                     {muatPhotos.length} foto
                   </span>
                 </div>
@@ -292,7 +292,7 @@ export function SjPhotoModal({
                     type="button"
                     disabled={uploadingCategory !== null}
                     onClick={() => cameraMuatRef.current?.click()}
-                    className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+                    className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-teal-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-900 disabled:opacity-50"
                   >
                     {uploadingCategory === 'muat' ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -305,17 +305,17 @@ export function SjPhotoModal({
                     type="button"
                     disabled={uploadingCategory !== null}
                     onClick={() => galleryMuatRef.current?.click()}
-                    className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+                    className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-stone-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 disabled:opacity-50"
                   >
-                    <ImagePlus className="h-3.5 w-3.5 text-blue-400" />
+                    <ImagePlus className="h-3.5 w-3.5 text-teal-700" />
                     <span>Galeri / File</span>
                   </button>
                 </div>
 
                 {muatPhotos.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-slate-800 py-6 px-3 text-center">
+                  <div className="rounded-lg border border-dashed border-stone-200 dark:border-zinc-800 py-6 px-3 text-center">
                     <FileImage className="mx-auto h-7 w-7 text-slate-600" />
-                    <p className="mt-1.5 text-xs text-slate-400">Belum ada foto SJ Muat</p>
+                    <p className="mt-1.5 text-xs text-stone-500 dark:text-zinc-400">Belum ada foto SJ Muat</p>
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 gap-3">
@@ -323,7 +323,7 @@ export function SjPhotoModal({
                       renderPhotoCard(
                         p,
                         'SJ Muat',
-                        'border-blue-600/80 bg-blue-950/90 text-blue-200'
+                        'border-teal-300 bg-teal-50 text-teal-900'
                       )
                     )}
                   </div>
@@ -331,20 +331,20 @@ export function SjPhotoModal({
               </div>
 
               {/* Slot 2: Foto SJ Bongkar */}
-              <div className="rounded-xl border border-emerald-900/60 bg-slate-950/60 p-4 space-y-3">
+              <div className="rounded-xl border border-emerald-900/60 bg-stone-50 dark:bg-zinc-950/80 p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <PackageCheck className="h-4 w-4 text-emerald-400 shrink-0" />
+                    <PackageCheck className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <div>
-                      <div className="text-xs font-bold text-slate-100">
+                      <div className="text-xs font-bold text-stone-900 dark:text-zinc-100">
                         2. Foto SJ Bongkar
                       </div>
-                      <div className="text-[10px] text-slate-400">
+                      <div className="text-[10px] text-stone-500 dark:text-zinc-400">
                         Opsional · SJ balik &amp; tiket timbang bongkar
                       </div>
                     </div>
                   </div>
-                  <span className="rounded-md border border-emerald-800 bg-emerald-950/70 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-300">
+                  <span className="rounded-md border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/45 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
                     {bongkarPhotos.length} foto
                   </span>
                 </div>
@@ -367,17 +367,17 @@ export function SjPhotoModal({
                     type="button"
                     disabled={uploadingCategory !== null}
                     onClick={() => galleryBongkarRef.current?.click()}
-                    className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+                    className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-stone-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 disabled:opacity-50"
                   >
-                    <ImagePlus className="h-3.5 w-3.5 text-emerald-400" />
+                    <ImagePlus className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                     <span>Galeri / File</span>
                   </button>
                 </div>
 
                 {bongkarPhotos.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-slate-800 py-6 px-3 text-center">
+                  <div className="rounded-lg border border-dashed border-stone-200 dark:border-zinc-800 py-6 px-3 text-center">
                     <FileImage className="mx-auto h-7 w-7 text-slate-600" />
-                    <p className="mt-1.5 text-xs text-slate-400">Belum ada foto SJ Bongkar</p>
+                    <p className="mt-1.5 text-xs text-stone-500 dark:text-zinc-400">Belum ada foto SJ Bongkar</p>
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 gap-3">
@@ -385,7 +385,7 @@ export function SjPhotoModal({
                       renderPhotoCard(
                         p,
                         'SJ Bongkar',
-                        'border-emerald-600/80 bg-emerald-950/90 text-emerald-200'
+                        'border-emerald-300 dark:border-emerald-700/80 bg-emerald-50 dark:bg-emerald-950/45 text-emerald-800 dark:text-emerald-300'
                       )
                     )}
                   </div>
@@ -395,8 +395,8 @@ export function SjPhotoModal({
           )}
 
           {otherPhotos.length > 0 && (
-            <div className="space-y-2.5 border-t border-slate-800 pt-4">
-              <div className="text-xs font-semibold text-slate-300">
+            <div className="space-y-2.5 border-t border-stone-200 dark:border-zinc-800 pt-4">
+              <div className="text-xs font-semibold text-stone-700 dark:text-zinc-300">
                 Foto Surat Jalan Lainnya ({otherPhotos.length} foto)
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -404,7 +404,7 @@ export function SjPhotoModal({
                   renderPhotoCard(
                     p,
                     'Foto SJ',
-                    'border-slate-600 bg-slate-900/90 text-slate-200'
+                    'border-stone-300 dark:border-zinc-700 bg-white/95 dark:bg-zinc-900/95 text-stone-800 dark:text-zinc-200'
                   )
                 )}
               </div>
@@ -413,10 +413,10 @@ export function SjPhotoModal({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 bg-slate-950/60 px-5 py-3.5">
-          <div className="text-xs text-slate-400">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 px-5 py-3.5">
+          <div className="text-xs text-stone-500 dark:text-zinc-400">
             Status SJ:{' '}
-            <strong className={isSjLengkap ? 'text-emerald-400' : 'text-amber-400'}>
+            <strong className={isSjLengkap ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}>
               {ritase.docStatus}
             </strong>
           </div>
@@ -428,7 +428,7 @@ export function SjPhotoModal({
                   onMarkDocLengkap(ritase.id);
                   onNotify(`Status SJ ${ritase.nopol} ditandai Lengkap.`);
                 }}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-700 bg-emerald-950/80 px-3.5 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-900/70"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700/80 bg-emerald-50 dark:bg-emerald-950/45 px-3.5 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/60"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
                 Tandai SJ Lengkap
@@ -437,7 +437,7 @@ export function SjPhotoModal({
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex min-h-[38px] items-center justify-center rounded-lg border border-slate-700 bg-slate-900 px-4 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+              className="inline-flex min-h-[38px] items-center justify-center rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-4 py-1.5 text-xs font-semibold text-stone-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800"
             >
               Tutup
             </button>
@@ -467,7 +467,7 @@ export function SjPhotoModal({
               <button
                 type="button"
                 onClick={() => downloadDataUrl(lightboxPhoto.dataUrl, lightboxPhoto.fileName)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-600 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-stone-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800"
               >
                 <Download className="h-3.5 w-3.5" />
                 Download
@@ -475,7 +475,7 @@ export function SjPhotoModal({
               <button
                 type="button"
                 onClick={() => setLightboxPhoto(null)}
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-700"
+                className="inline-flex items-center gap-1 rounded-lg bg-stone-100 dark:bg-zinc-800 px-3 py-1.5 text-xs font-semibold text-stone-800 dark:text-zinc-200 hover:bg-stone-200 dark:hover:bg-zinc-700"
               >
                 <X className="h-3.5 w-3.5" />
                 Tutup
@@ -486,7 +486,7 @@ export function SjPhotoModal({
             src={lightboxPhoto.dataUrl}
             alt={lightboxPhoto.caption || lightboxPhoto.fileName}
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[82vh] max-w-full rounded-lg border border-slate-700 object-contain shadow-2xl"
+            className="max-h-[82vh] max-w-full rounded-lg border border-stone-300 dark:border-zinc-700 object-contain shadow-2xl"
           />
         </div>
       )}

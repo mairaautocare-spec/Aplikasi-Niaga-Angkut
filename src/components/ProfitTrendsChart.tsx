@@ -67,18 +67,18 @@ function ProfitTooltip({ active, payload, viewMode }: CustomTooltipProps) {
   const point = payload[0].payload;
 
   return (
-    <div className="rounded-lg border border-slate-700 bg-slate-950/95 px-3.5 py-2.5 text-xs shadow-lg">
-      <div className="font-semibold text-slate-100">{point.fullDateLabel}</div>
+    <div className="rounded-lg border border-stone-300 dark:border-zinc-700 bg-white/95 dark:bg-zinc-900/95 px-3.5 py-2.5 text-xs shadow-lg">
+      <div className="font-semibold text-stone-900 dark:text-zinc-100">{point.fullDateLabel}</div>
       <div className="mt-2 space-y-1">
         <div className="flex items-center justify-between gap-5">
-          <span className="text-slate-400">
+          <span className="text-stone-500 dark:text-zinc-400">
             {viewMode === 'cumulative' ? 'Akumulasi Profit' : 'Profit Hari Ini'}
           </span>
           <span
             className={`font-mono font-bold tabular-nums ${
               (viewMode === 'cumulative' ? point.cumulativeProfit : point.dailyProfit) >= 0
-                ? 'text-emerald-400'
-                : 'text-rose-400'
+                ? 'text-emerald-700 dark:text-emerald-400'
+                : 'text-rose-700 dark:text-rose-400'
             }`}
           >
             {formatRp(viewMode === 'cumulative' ? point.cumulativeProfit : point.dailyProfit)}
@@ -86,17 +86,17 @@ function ProfitTooltip({ active, payload, viewMode }: CustomTooltipProps) {
         </div>
 
         <div className="flex items-center justify-between gap-5">
-          <span className="text-slate-400">
+          <span className="text-stone-500 dark:text-zinc-400">
             {viewMode === 'cumulative' ? 'Profit Hari Ini' : 'Akumulasi s/d Tanggal Ini'}
           </span>
-          <span className="font-mono font-medium text-slate-200 tabular-nums">
+          <span className="font-mono font-medium text-stone-800 dark:text-zinc-200 tabular-nums">
             {formatRp(viewMode === 'cumulative' ? point.dailyProfit : point.cumulativeProfit)}
           </span>
         </div>
 
-        <div className="mt-1.5 border-t border-slate-800 pt-1.5 flex items-center justify-between gap-5 text-[11px] text-slate-400">
+        <div className="mt-1.5 border-t border-stone-200 dark:border-zinc-800 pt-1.5 flex items-center justify-between gap-5 text-[11px] text-stone-500 dark:text-zinc-400">
           <span>Ritase Selesai</span>
-          <span className="font-mono text-slate-200 tabular-nums">
+          <span className="font-mono text-stone-800 dark:text-zinc-200 tabular-nums">
             {point.ritaseCount} rit ({formatRibuan(point.tonaseKg)} Kg)
           </span>
         </div>
@@ -222,17 +222,17 @@ export function ProfitTrendsChart({ ritase, selectedMonth }: ProfitTrendsChartPr
   return (
     <section
       aria-label="Profit Trends"
-      className="no-print rounded-xl border border-slate-800 bg-slate-900 p-5"
+      className="no-print rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5"
     >
-      <div className="flex flex-col gap-4 border-b border-slate-800 pb-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-4 border-b border-stone-200 dark:border-zinc-800 pb-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <TrendingUp className="h-4 w-4 text-emerald-400 shrink-0" />
-            <h2 className="text-base font-bold tracking-tight text-slate-100">
+            <TrendingUp className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+            <h2 className="text-base font-bold tracking-tight text-stone-900 dark:text-zinc-100">
               Profit Trends
             </h2>
           </div>
-          <p className="mt-1 text-xs text-slate-400 tabular-nums">
+          <p className="mt-1 text-xs text-stone-500 dark:text-zinc-400 tabular-nums">
             Progresi keuntungan harian · {formatBulanLabel(targetMonth)} ·{' '}
             {chartStats.totalCompletedRitase} ritase selesai ({chartStats.activeDays} hari aktif)
           </p>
@@ -241,10 +241,10 @@ export function ProfitTrendsChart({ ritase, selectedMonth }: ProfitTrendsChartPr
         <div className="flex flex-wrap items-center justify-between gap-4 sm:justify-end">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
             <div>
-              <div className="text-[11px] text-slate-400">Profit Bulan Ini</div>
+              <div className="text-[11px] text-stone-500 dark:text-zinc-400">Profit Bulan Ini</div>
               <div
                 className={`font-mono text-sm font-bold tabular-nums ${
-                  chartStats.totalProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                  chartStats.totalProfit >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'
                 }`}
               >
                 {formatRp(chartStats.totalProfit)}
@@ -252,16 +252,16 @@ export function ProfitTrendsChart({ ritase, selectedMonth }: ProfitTrendsChartPr
             </div>
 
             <div>
-              <div className="text-[11px] text-slate-400">Rata-rata / Hari Aktif</div>
-              <div className="font-mono text-sm font-semibold text-slate-200 tabular-nums">
+              <div className="text-[11px] text-stone-500 dark:text-zinc-400">Rata-rata / Hari Aktif</div>
+              <div className="font-mono text-sm font-semibold text-stone-800 dark:text-zinc-200 tabular-nums">
                 {formatRp(chartStats.avgPerActiveDay)}
               </div>
             </div>
 
             {chartStats.activeDays > 0 && (
               <div className="hidden sm:block">
-                <div className="text-[11px] text-slate-400">Puncak ({chartStats.bestDayLabel})</div>
-                <div className="font-mono text-sm font-semibold text-slate-200 tabular-nums">
+                <div className="text-[11px] text-stone-500 dark:text-zinc-400">Puncak ({chartStats.bestDayLabel})</div>
+                <div className="font-mono text-sm font-semibold text-stone-800 dark:text-zinc-200 tabular-nums">
                   {formatRp(chartStats.bestDayProfit)}
                 </div>
               </div>
@@ -271,15 +271,15 @@ export function ProfitTrendsChart({ ritase, selectedMonth }: ProfitTrendsChartPr
           <div
             role="group"
             aria-label="Mode Grafik Profit"
-            className="inline-flex rounded-lg border border-slate-700 bg-slate-950 p-0.5"
+            className="inline-flex rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 p-0.5"
           >
             <button
               type="button"
               onClick={() => setViewMode('cumulative')}
               className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 viewMode === 'cumulative'
-                  ? 'bg-slate-800 text-emerald-400'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-stone-100 dark:bg-zinc-800 text-emerald-700 dark:text-emerald-400'
+                  : 'text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100'
               }`}
             >
               Progresi Kumulatif
@@ -289,8 +289,8 @@ export function ProfitTrendsChart({ ritase, selectedMonth }: ProfitTrendsChartPr
               onClick={() => setViewMode('daily')}
               className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                 viewMode === 'daily'
-                  ? 'bg-slate-800 text-blue-400'
-                  : 'text-slate-400 hover:text-slate-200'
+                  ? 'bg-stone-100 dark:bg-zinc-800 text-teal-700'
+                  : 'text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100'
               }`}
             >
               Harian
@@ -302,10 +302,10 @@ export function ProfitTrendsChart({ ritase, selectedMonth }: ProfitTrendsChartPr
       {chartStats.totalCompletedRitase === 0 ? (
         <div className="flex h-[240px] flex-col items-center justify-center text-center px-4">
           <TrendingUp className="h-8 w-8 text-slate-600 mb-2" />
-          <p className="text-sm font-medium text-slate-300">
+          <p className="text-sm font-medium text-stone-700 dark:text-zinc-300">
             Belum ada ritase selesai bongkar di {formatBulanLabel(targetMonth)}
           </p>
-          <p className="mt-1 max-w-md text-xs text-slate-500">
+          <p className="mt-1 max-w-md text-xs text-stone-500 dark:text-zinc-400">
             Grafik progresi profit harian akan muncul otomatis setelah ritase pada bulan ini diisi berat bongkarnya.
           </p>
         </div>
@@ -316,35 +316,35 @@ export function ProfitTrendsChart({ ritase, selectedMonth }: ProfitTrendsChartPr
               data={chartStats.points}
               margin={{ top: 10, right: 12, left: 4, bottom: 4 }}
             >
-              <CartesianGrid stroke="#1e293b" strokeDasharray="3 3" vertical={false} />
+              <CartesianGrid stroke="#e7e5e4" strokeDasharray="3 3" vertical={false} />
               <XAxis
                 dataKey="dayShort"
-                stroke="#64748b"
-                tick={{ fill: '#94a3b8', fontSize: 11 }}
+                stroke="#78716c"
+                tick={{ fill: '#57534e', fontSize: 11 }}
                 tickLine={false}
-                axisLine={{ stroke: '#334155' }}
+                axisLine={{ stroke: '#d6d3d1' }}
                 minTickGap={16}
               />
               <YAxis
-                stroke="#64748b"
-                tick={{ fill: '#94a3b8', fontSize: 11 }}
+                stroke="#78716c"
+                tick={{ fill: '#57534e', fontSize: 11 }}
                 tickLine={false}
                 axisLine={false}
                 tickFormatter={formatCompactRpAxis}
                 width={76}
               />
               {chartStats.hasNegative && (
-                <ReferenceLine y={0} stroke="#475569" strokeDasharray="4 4" />
+                <ReferenceLine y={0} stroke="#a8a29e" strokeDasharray="4 4" />
               )}
               <Tooltip
                 content={<ProfitTooltip viewMode={viewMode} />}
-                cursor={{ stroke: '#475569', strokeDasharray: '4 4' }}
+                cursor={{ stroke: '#a8a29e', strokeDasharray: '4 4' }}
               />
               <Line
                 type="monotone"
                 dataKey={dataKey}
                 name={viewMode === 'cumulative' ? 'Akumulasi Profit' : 'Profit Harian'}
-                stroke={viewMode === 'cumulative' ? '#10b981' : '#3b82f6'}
+                stroke={viewMode === 'cumulative' ? '#059669' : '#0f766e'}
                 strokeWidth={2.5}
                 dot={(props) => {
                   const { cx, cy, payload } = props;
@@ -358,16 +358,16 @@ export function ProfitTrendsChart({ ritase, selectedMonth }: ProfitTrendsChartPr
                       cx={cx}
                       cy={cy}
                       r={3.5}
-                      fill={viewMode === 'cumulative' ? '#10b981' : '#3b82f6'}
-                      stroke="#0f172a"
+                      fill={viewMode === 'cumulative' ? '#059669' : '#0f766e'}
+                      stroke="#ffffff"
                       strokeWidth={1.5}
                     />
                   );
                 }}
                 activeDot={{
                   r: 5,
-                  fill: viewMode === 'cumulative' ? '#34d399' : '#60a5fa',
-                  stroke: '#0f172a',
+                  fill: viewMode === 'cumulative' ? '#10b981' : '#0d9488',
+                  stroke: '#ffffff',
                   strokeWidth: 2,
                 }}
               />

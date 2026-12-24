@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
@@ -6,24 +7,450 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
+:root {
+  --app-canvas-bg: #f4f5f2;
+  --app-canvas-image: none;
+  --app-canvas-size: auto;
+}
+
+/* ===========================
+   12 ACCENT COLOR PALETTES
+   (Light + Dark Mode Balanced)
+   =========================== */
+
+/* 1. Emerald Teal (default) */
+:root[data-accent="teal"] {
+  --color-teal-50: #f0fdfa;
+  --color-teal-100: #ccfbf1;
+  --color-teal-200: #99f6e4;
+  --color-teal-300: #5eead4;
+  --color-teal-600: #0d9488;
+  --color-teal-700: #0f766e;
+  --color-teal-800: #115e59;
+  --color-teal-900: #134e4a;
+}
+
+/* 2. Royal Navy */
+:root[data-accent="navy"] {
+  --color-teal-50: #f0f5fa;
+  --color-teal-100: #dce7f3;
+  --color-teal-200: #b8cfe8;
+  --color-teal-300: #8db1da;
+  --color-teal-600: #295285;
+  --color-teal-700: #1e426e;
+  --color-teal-800: #1e3a5f;
+  --color-teal-900: #152b47;
+}
+
+/* 3. Forest Sage */
+:root[data-accent="sage"] {
+  --color-teal-50: #f0fdf4;
+  --color-teal-100: #dcfce7;
+  --color-teal-200: #bbf7d0;
+  --color-teal-300: #86efac;
+  --color-teal-600: #15803d;
+  --color-teal-700: #166534;
+  --color-teal-800: #14532d;
+  --color-teal-900: #0f3f22;
+}
+
+/* 4. Ocean Sapphire */
+:root[data-accent="sapphire"] {
+  --color-teal-50: #f0f9ff;
+  --color-teal-100: #e0f2fe;
+  --color-teal-200: #bae6fd;
+  --color-teal-300: #7dd3fc;
+  --color-teal-600: #0284c7;
+  --color-teal-700: #0369a1;
+  --color-teal-800: #075985;
+  --color-teal-900: #0c4a6e;
+}
+
+/* 5. Indigo Slate */
+:root[data-accent="indigo"] {
+  --color-teal-50: #eef2ff;
+  --color-teal-100: #e0e7ff;
+  --color-teal-200: #c7d2fe;
+  --color-teal-300: #a5b4fc;
+  --color-teal-600: #4f46e5;
+  --color-teal-700: #4338ca;
+  --color-teal-800: #3730a3;
+  --color-teal-900: #2b247f;
+}
+
+/* 6. Plum Velvet */
+:root[data-accent="plum"] {
+  --color-teal-50: #faf5ff;
+  --color-teal-100: #f3e8ff;
+  --color-teal-200: #e9d5ff;
+  --color-teal-300: #d8b4fe;
+  --color-teal-600: #9333ea;
+  --color-teal-700: #7e22ce;
+  --color-teal-800: #6b21a8;
+  --color-teal-900: #581c87;
+}
+
+/* 7. Burgundy Wine */
+:root[data-accent="burgundy"] {
+  --color-teal-50: #fdf2f4;
+  --color-teal-100: #fae2e6;
+  --color-teal-200: #f0c2cc;
+  --color-teal-300: #e197a8;
+  --color-teal-600: #8a2f46;
+  --color-teal-700: #7a293d;
+  --color-teal-800: #6b2737;
+  --color-teal-900: #4c1b27;
+}
+
+/* 8. Rose Quartz */
+:root[data-accent="rose"] {
+  --color-teal-50: #fff1f2;
+  --color-teal-100: #ffe4e6;
+  --color-teal-200: #fecdd3;
+  --color-teal-300: #fda4af;
+  --color-teal-600: #e11d48;
+  --color-teal-700: #be123c;
+  --color-teal-800: #9f1239;
+  --color-teal-900: #881337;
+}
+
+/* 9. Terracotta Copper */
+:root[data-accent="terracotta"] {
+  --color-teal-50: #fff7ed;
+  --color-teal-100: #ffedd5;
+  --color-teal-200: #fed7aa;
+  --color-teal-300: #fdba74;
+  --color-teal-600: #ea580c;
+  --color-teal-700: #c2410c;
+  --color-teal-800: #9a3412;
+  --color-teal-900: #7c2d12;
+}
+
+/* 10. Warm Bronze */
+:root[data-accent="bronze"] {
+  --color-teal-50: #faf6f0;
+  --color-teal-100: #f2e8da;
+  --color-teal-200: #e3d0b5;
+  --color-teal-300: #ceb088;
+  --color-teal-600: #845c38;
+  --color-teal-700: #785333;
+  --color-teal-800: #6d4c2f;
+  --color-teal-900: #4e3621;
+}
+
+/* 11. Slate Steel */
+:root[data-accent="steel"] {
+  --color-teal-50: #f1f5f9;
+  --color-teal-100: #e2e8f0;
+  --color-teal-200: #cbd5e1;
+  --color-teal-300: #94a3b8;
+  --color-teal-600: #475569;
+  --color-teal-700: #334155;
+  --color-teal-800: #1e293b;
+  --color-teal-900: #0f172a;
+}
+
+/* 12. Graphite Charcoal */
+:root[data-accent="charcoal"] {
+  --color-teal-50: #f4f4f5;
+  --color-teal-100: #e4e4e7;
+  --color-teal-200: #d4d4d8;
+  --color-teal-300: #a1a1aa;
+  --color-teal-600: #3f3f46;
+  --color-teal-700: #323236;
+  --color-teal-800: #27272a;
+  --color-teal-900: #18181b;
+}
+
+/* ======================================
+   DARK MODE ACCENT CONTRAST ADJUSTMENTS
+   ====================================== */
+:root.dark[data-accent="teal"] {
+  --color-teal-50: #102a27;
+  --color-teal-100: #153834;
+  --color-teal-200: #1f4f49;
+  --color-teal-300: #2b6b63;
+  --color-teal-700: #5eead4;
+  --color-teal-800: #0f766e;
+  --color-teal-900: #99f6e4;
+}
+:root.dark[data-accent="navy"] {
+  --color-teal-50: #142235;
+  --color-teal-100: #1a2d47;
+  --color-teal-200: #244066;
+  --color-teal-300: #315487;
+  --color-teal-700: #93c5fd;
+  --color-teal-800: #1e4b85;
+  --color-teal-900: #bfdbfe;
+}
+:root.dark[data-accent="sage"] {
+  --color-teal-50: #102519;
+  --color-teal-100: #153322;
+  --color-teal-200: #1f4c32;
+  --color-teal-300: #2c6b46;
+  --color-teal-700: #86efac;
+  --color-teal-800: #15803d;
+  --color-teal-900: #bbf7d0;
+}
+:root.dark[data-accent="sapphire"] {
+  --color-teal-50: #0f2333;
+  --color-teal-100: #153147;
+  --color-teal-200: #1e4566;
+  --color-teal-300: #295f8a;
+  --color-teal-700: #7dd3fc;
+  --color-teal-800: #0369a1;
+  --color-teal-900: #bae6fd;
+}
+:root.dark[data-accent="indigo"] {
+  --color-teal-50: #1a1b36;
+  --color-teal-100: #24264f;
+  --color-teal-200: #32356e;
+  --color-teal-300: #464994;
+  --color-teal-700: #a5b4fc;
+  --color-teal-800: #4338ca;
+  --color-teal-900: #c7d2fe;
+}
+:root.dark[data-accent="plum"] {
+  --color-teal-50: #241633;
+  --color-teal-100: #331f47;
+  --color-teal-200: #482b63;
+  --color-teal-300: #633b87;
+  --color-teal-700: #d8b4fe;
+  --color-teal-800: #7e22ce;
+  --color-teal-900: #e9d5ff;
+}
+:root.dark[data-accent="burgundy"] {
+  --color-teal-50: #2d161d;
+  --color-teal-100: #3d1d27;
+  --color-teal-200: #562836;
+  --color-teal-300: #733447;
+  --color-teal-700: #fda4af;
+  --color-teal-800: #881337;
+  --color-teal-900: #fecdd3;
+}
+:root.dark[data-accent="rose"] {
+  --color-teal-50: #2e131b;
+  --color-teal-100: #421925;
+  --color-teal-200: #5e2234;
+  --color-teal-300: #822c46;
+  --color-teal-700: #fda4af;
+  --color-teal-800: #be123c;
+  --color-teal-900: #fecdd3;
+}
+:root.dark[data-accent="terracotta"] {
+  --color-teal-50: #2d1a11;
+  --color-teal-100: #3f2416;
+  --color-teal-200: #5c331e;
+  --color-teal-300: #804628;
+  --color-teal-700: #fdba74;
+  --color-teal-800: #c2410c;
+  --color-teal-900: #fed7aa;
+}
+:root.dark[data-accent="bronze"] {
+  --color-teal-50: #261e16;
+  --color-teal-100: #362a1e;
+  --color-teal-200: #4d3b29;
+  --color-teal-300: #6b5239;
+  --color-teal-700: #e7c9a1;
+  --color-teal-800: #8a5e36;
+  --color-teal-900: #f3dfc3;
+}
+:root.dark[data-accent="steel"] {
+  --color-teal-50: #1b222c;
+  --color-teal-100: #242d3a;
+  --color-teal-200: #334052;
+  --color-teal-300: #47576e;
+  --color-teal-700: #cbd5e1;
+  --color-teal-800: #334155;
+  --color-teal-900: #f1f5f9;
+}
+:root.dark[data-accent="charcoal"] {
+  --color-teal-50: #232326;
+  --color-teal-100: #2d2d31;
+  --color-teal-200: #3c3c42;
+  --color-teal-300: #525259;
+  --color-teal-700: #e4e4e7;
+  --color-teal-800: #3f3f46;
+  --color-teal-900: #fafafa;
+}
+
+/* ===========================
+   24 CANVAS BACKGROUND THEMES
+   (12 Terang + 12 Gelap)
+   =========================== */
+
+/* SOLID — TERANG */
+:root[data-bg="alabaster"] { --app-canvas-bg: #f4f5f2; --app-canvas-image: none; --app-canvas-size: auto; }
+:root[data-bg="paper"] { --app-canvas-bg: #f9fafb; --app-canvas-image: none; --app-canvas-size: auto; }
+:root[data-bg="sand"] { --app-canvas-bg: #f5f0e8; --app-canvas-image: none; --app-canvas-size: auto; }
+:root[data-bg="mist"] { --app-canvas-bg: #eef3f8; --app-canvas-image: none; --app-canvas-size: auto; }
+
+/* SOLID — GELAP */
+:root[data-bg="obsidian"] { --app-canvas-bg: #111214; --app-canvas-image: none; --app-canvas-size: auto; }
+:root[data-bg="carbon"] { --app-canvas-bg: #14171c; --app-canvas-image: none; --app-canvas-size: auto; }
+:root[data-bg="espresso"] { --app-canvas-bg: #181311; --app-canvas-image: none; --app-canvas-size: auto; }
+:root[data-bg="pine"] { --app-canvas-bg: #101815; --app-canvas-image: none; --app-canvas-size: auto; }
+
+/* GRADASI — TERANG */
+:root[data-bg="dawn-teal"] {
+  --app-canvas-bg: #f4f7f6;
+  --app-canvas-image:
+    radial-gradient(at 0% 0%, #ddf1ec 0px, transparent 54%),
+    radial-gradient(at 100% 100%, #e5eff3 0px, transparent 54%);
+  --app-canvas-size: auto;
+}
+:root[data-bg="morning-sky"] {
+  --app-canvas-bg: #f2f6fb;
+  --app-canvas-image: linear-gradient(135deg, #f8fafc 0%, #e3eef9 50%, #eef2f6 100%);
+  --app-canvas-size: auto;
+}
+:root[data-bg="warm-champagne"] {
+  --app-canvas-bg: #f7f3ed;
+  --app-canvas-image: linear-gradient(145deg, #fbf9f6 0%, #efe4d5 55%, #f6f3ee 100%);
+  --app-canvas-size: auto;
+}
+:root[data-bg="pearl-lavender"] {
+  --app-canvas-bg: #f4f4fa;
+  --app-canvas-image:
+    radial-gradient(at 10% 10%, #e3e5fb 0px, transparent 52%),
+    radial-gradient(at 90% 90%, #eee7f8 0px, transparent 52%);
+  --app-canvas-size: auto;
+}
+
+/* GRADASI — GELAP */
+:root[data-bg="aurora-emerald"] {
+  --app-canvas-bg: #0e1413;
+  --app-canvas-image:
+    radial-gradient(at 0% 0%, rgba(16, 100, 88, 0.36) 0px, transparent 55%),
+    radial-gradient(at 100% 100%, rgba(15, 76, 92, 0.28) 0px, transparent 55%);
+  --app-canvas-size: auto;
+}
+:root[data-bg="midnight-graphite"] {
+  --app-canvas-bg: #111214;
+  --app-canvas-image: linear-gradient(145deg, #1b1d21 0%, #101113 55%, #17191d 100%);
+  --app-canvas-size: auto;
+}
+:root[data-bg="velvet-burgundy"] {
+  --app-canvas-bg: #161013;
+  --app-canvas-image:
+    radial-gradient(at 10% 0%, rgba(120, 38, 60, 0.34) 0px, transparent 55%),
+    radial-gradient(at 90% 100%, rgba(76, 36, 52, 0.28) 0px, transparent 55%);
+  --app-canvas-size: auto;
+}
+:root[data-bg="nebula-indigo"] {
+  --app-canvas-bg: #10111a;
+  --app-canvas-image:
+    radial-gradient(at 0% 100%, rgba(67, 56, 202, 0.26) 0px, transparent 55%),
+    radial-gradient(at 100% 0%, rgba(30, 58, 138, 0.28) 0px, transparent 55%);
+  --app-canvas-size: auto;
+}
+
+/* PATTERN — TERANG */
+:root[data-bg="dots"] {
+  --app-canvas-bg: #f6f7f5;
+  --app-canvas-image: radial-gradient(rgba(28, 25, 23, 0.12) 1px, transparent 1px);
+  --app-canvas-size: 18px 18px;
+}
+:root[data-bg="grid"] {
+  --app-canvas-bg: #f7f8f6;
+  --app-canvas-image:
+    linear-gradient(to right, rgba(28, 25, 23, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(28, 25, 23, 0.05) 1px, transparent 1px);
+  --app-canvas-size: 26px 26px;
+}
+:root[data-bg="diagonal"] {
+  --app-canvas-bg: #f5f4f1;
+  --app-canvas-image: repeating-linear-gradient(
+    -45deg,
+    rgba(28, 25, 23, 0.035) 0px,
+    rgba(28, 25, 23, 0.035) 1px,
+    transparent 1px,
+    transparent 12px
+  );
+  --app-canvas-size: auto;
+}
+:root[data-bg="topo"] {
+  --app-canvas-bg: #f4f6f4;
+  --app-canvas-image: url("data:image/svg+xml,%3Csvg width='180' height='180' viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23000000' stroke-opacity='0.05' stroke-width='1'%3E%3Cpath d='M0 90 Q45 60 90 90 T180 90'/%3E%3Cpath d='M0 45 Q45 15 90 45 T180 45'/%3E%3Cpath d='M0 135 Q45 105 90 135 T180 135'/%3E%3Cpath d='M0 180 Q45 150 90 180 T180 180'/%3E%3Cpath d='M0 0 Q45 -30 90 0 T180 0'/%3E%3C/g%3E%3C/svg%3E");
+  --app-canvas-size: 180px 180px;
+}
+
+/* PATTERN — GELAP */
+:root[data-bg="dots-dark"] {
+  --app-canvas-bg: #121316;
+  --app-canvas-image: radial-gradient(rgba(255, 255, 255, 0.085) 1px, transparent 1px);
+  --app-canvas-size: 18px 18px;
+}
+:root[data-bg="grid-dark"] {
+  --app-canvas-bg: #111419;
+  --app-canvas-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  --app-canvas-size: 26px 26px;
+}
+:root[data-bg="diagonal-dark"] {
+  --app-canvas-bg: #131315;
+  --app-canvas-image: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.032) 0px,
+    rgba(255, 255, 255, 0.032) 1px,
+    transparent 1px,
+    transparent 12px
+  );
+  --app-canvas-size: auto;
+}
+:root[data-bg="topo-dark"] {
+  --app-canvas-bg: #111514;
+  --app-canvas-image: url("data:image/svg+xml,%3Csvg width='180' height='180' viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.06' stroke-width='1'%3E%3Cpath d='M0 90 Q45 60 90 90 T180 90'/%3E%3Cpath d='M0 45 Q45 15 90 45 T180 45'/%3E%3Cpath d='M0 135 Q45 105 90 135 T180 135'/%3E%3Cpath d='M0 180 Q45 150 90 180 T180 180'/%3E%3Cpath d='M0 0 Q45 -30 90 0 T180 0'/%3E%3C/g%3E%3C/svg%3E");
+  --app-canvas-size: 180px 180px;
+}
+
 @layer base {
   html {
+    color-scheme: light;
+  }
+
+  html.dark {
     color-scheme: dark;
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: #020617;
-    color: #f1f5f9;
+    background-color: var(--app-canvas-bg);
+    color: #1c1917;
+  }
+
+  html.dark body {
+    color: #f4f4f5;
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
+    text-wrap: balance;
   }
+}
+
+.app-canvas-surface {
+  background-color: var(--app-canvas-bg);
+  background-image: var(--app-canvas-image);
+  background-size: var(--app-canvas-size);
+  background-attachment: fixed;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@layer utilities {
+  .dark .text-teal-800:not(.hover\:text-white:hover) {
+    color: var(--color-teal-700);
+  }
+  .dark .hover\:bg-teal-900:hover {
+    background-color: color-mix(in srgb, var(--color-teal-800) 78%, #000000);
+  }
+  .dark .hover\:text-teal-900:hover {
+    color: var(--color-teal-900);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -48,8 +475,10 @@
 
   body,
   .app-shell-root,
+  .app-canvas-surface,
   main {
     background: #ffffff !important;
+    background-image: none !important;
     color: #000000 !important;
     padding: 0 !important;
     margin: 0 !important;

@@ -44,7 +44,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       <button
         type="button"
         onClick={handleInstallClick}
-        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-600/80 bg-emerald-950/80 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-900/70 whitespace-nowrap"
+        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700/80 bg-emerald-50 dark:bg-emerald-950/45 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 transition-colors hover:bg-emerald-100 dark:hover:bg-emerald-900/60 whitespace-nowrap"
       >
         <Download className="h-3.5 w-3.5 shrink-0" />
         <span className="hidden sm:inline">Install Aplikasi</span>
@@ -61,8 +61,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           onClick={() => setShowIOSGuide(true)}
           className={
             variant === 'sidebar'
-              ? 'flex w-full min-h-[40px] items-center justify-center gap-2 rounded-lg border border-emerald-700/70 bg-emerald-950/60 px-3 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-900/60 whitespace-nowrap'
-              : 'inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-700/70 bg-emerald-950/60 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-900/60 whitespace-nowrap'
+              ? 'flex w-full min-h-[40px] items-center justify-center gap-2 rounded-lg border border-emerald-300 dark:border-emerald-700/80 bg-emerald-50 dark:bg-emerald-950/45 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 whitespace-nowrap'
+              : 'inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700/80 bg-emerald-50 dark:bg-emerald-950/45 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 whitespace-nowrap'
           }
         >
           <Smartphone className="h-3.5 w-3.5 shrink-0" />
@@ -75,11 +75,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             role="dialog"
             aria-modal="true"
           >
-            <div className="w-full max-w-sm rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
-              <h3 className="text-base font-semibold text-slate-100">
+            <div className="w-full max-w-sm rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-2xl">
+              <h3 className="text-base font-semibold text-stone-900 dark:text-zinc-100">
                 Install Smart Transportir di iPhone / iPad
               </h3>
-              <ol className="mt-3 list-decimal space-y-2 pl-4 text-sm text-slate-300">
+              <ol className="mt-3 list-decimal space-y-2 pl-4 text-sm text-stone-700 dark:text-zinc-300">
                 <li>
                   Ketuk ikon <strong>Bagikan (Share)</strong> di bilah bawah Safari.
                 </li>
@@ -93,7 +93,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               <button
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
-                className="mt-5 w-full min-h-[40px] rounded-lg bg-slate-800 py-2 text-sm font-semibold text-slate-100 hover:bg-slate-700"
+                className="mt-5 w-full min-h-[40px] rounded-lg bg-stone-100 dark:bg-zinc-800 py-2 text-sm font-semibold text-stone-900 dark:text-zinc-100 hover:bg-stone-200 dark:hover:bg-zinc-700"
               >
                 Tutup
               </button>
@@ -111,7 +111,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         <button
           type="button"
           onClick={() => setShowPCGuide(true)}
-          className="flex w-full min-h-[38px] items-center gap-2.5 rounded-lg border border-emerald-700/70 bg-emerald-950/50 px-3 py-2 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-900/60"
+          className="flex w-full min-h-[38px] items-center gap-2.5 rounded-lg border border-emerald-300 dark:border-emerald-700/80 bg-emerald-50 dark:bg-emerald-950/45 px-3 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 transition-colors hover:bg-emerald-100 dark:hover:bg-emerald-900/60"
         >
           <Monitor className="h-3.5 w-3.5 shrink-0" />
           <span>Install di PC / Laptop</span>
@@ -123,11 +123,11 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             role="dialog"
             aria-modal="true"
           >
-            <div className="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl space-y-4">
+            <div className="w-full max-w-md rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-2xl space-y-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  <Monitor className="h-5 w-5 text-emerald-400 shrink-0" />
-                  <h3 className="text-base font-semibold text-slate-100">
+                  <Monitor className="h-5 w-5 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                  <h3 className="text-base font-semibold text-stone-900 dark:text-zinc-100">
                     Cara Install Smart Transportir di PC / Laptop
                   </h3>
                 </div>
@@ -135,15 +135,15 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                   type="button"
                   onClick={() => setShowPCGuide(false)}
                   aria-label="Tutup panduan"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-stone-300 dark:border-zinc-700 text-stone-500 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
-              <div className="space-y-3 text-xs leading-relaxed text-slate-300">
-                <div className="rounded-lg border border-slate-800 bg-slate-950 p-3.5 space-y-1.5">
-                  <div className="font-semibold text-emerald-300">
+              <div className="space-y-3 text-xs leading-relaxed text-stone-700 dark:text-zinc-300">
+                <div className="rounded-lg border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 p-3.5 space-y-1.5">
+                  <div className="font-semibold text-emerald-700 dark:text-emerald-400">
                     1. Lewat Browser PC (Chrome / Edge — Langsung Jadi Aplikasi)
                   </div>
                   <ol className="list-decimal space-y-1 pl-4">
@@ -152,8 +152,8 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                   </ol>
                 </div>
 
-                <div className="rounded-lg border border-slate-800 bg-slate-950 p-3.5 space-y-1.5">
-                  <div className="font-semibold text-blue-300">
+                <div className="rounded-lg border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 p-3.5 space-y-1.5">
+                  <div className="font-semibold text-teal-800">
                     2. File Aplikasi Windows (.exe) dari GitHub
                   </div>
                   <ol className="list-decimal space-y-1 pl-4">
@@ -167,7 +167,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               <button
                 type="button"
                 onClick={() => setShowPCGuide(false)}
-                className="w-full min-h-[40px] rounded-lg bg-slate-800 py-2 text-sm font-semibold text-slate-100 hover:bg-slate-700"
+                className="w-full min-h-[40px] rounded-lg bg-stone-100 dark:bg-zinc-800 py-2 text-sm font-semibold text-stone-900 dark:text-zinc-100 hover:bg-stone-200 dark:hover:bg-zinc-700"
               >
                 Mengerti &amp; Tutup
               </button>
@@ -190,9 +190,9 @@ export const OfflineIndicator: React.FC = () => {
     <div
       role="status"
       aria-live="polite"
-      className="no-print fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-lg border border-amber-700 bg-amber-950/95 px-3 py-2 text-xs font-medium text-amber-200 shadow-lg"
+      className="no-print fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-lg border border-amber-300 dark:border-amber-700/80 bg-amber-50 dark:bg-amber-950/45 px-3 py-2 text-xs font-medium text-amber-900 dark:text-amber-200 shadow-lg"
     >
-      <WifiOff className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+      <WifiOff className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
       <span>Mode Offline — Data lokal tetap tersimpan &amp; siap dipakai.</span>
     </div>
   );

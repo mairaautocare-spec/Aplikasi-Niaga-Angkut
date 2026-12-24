@@ -48,23 +48,23 @@ export function ArsipNotaTab({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-slate-100 sm:text-2xl">
+        <h1 className="text-xl font-bold tracking-tight text-stone-900 dark:text-zinc-100 sm:text-2xl">
           Riwayat / Arsip Nota
         </h1>
-        <p className="mt-1 text-sm text-slate-400">
+        <p className="mt-1 text-sm text-stone-500 dark:text-zinc-400">
           Rekaman permanen nota Vendor &amp; Tagihan Klien yang sudah pernah disimpan, dicetak, atau dilunasi. Angkanya terkunci sesuai saat diterbitkan.
         </p>
       </div>
 
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-900 p-4 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-3 rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 sm:flex-row sm:items-center">
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500 dark:text-zinc-400" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari nomor nota, nama vendor/klien, nopol..."
-            className="w-full min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 pl-9 pr-3 py-2 text-sm text-slate-100 placeholder:text-slate-500"
+            className="w-full min-h-[40px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 pl-9 pr-3 py-2 text-sm text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500"
           />
         </div>
 
@@ -76,8 +76,8 @@ export function ArsipNotaTab({
               onClick={() => setTypeFilter(t)}
               className={`min-h-[40px] rounded-lg border px-3.5 text-xs font-semibold transition-colors ${
                 typeFilter === t
-                  ? 'border-blue-500 bg-blue-600 text-white'
-                  : 'border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
+                  ? 'border-teal-700 bg-teal-800 text-white'
+                  : 'border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800'
               }`}
             >
               {t === 'all' ? 'Semua' : t === 'vendor' ? 'Nota Vendor' : 'Tagihan Klien'}
@@ -86,60 +86,60 @@ export function ArsipNotaTab({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
+      <div className="overflow-hidden rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
         {filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-4 py-12 text-center">
             <Archive className="h-9 w-9 text-slate-600" />
-            <p className="mt-3 text-sm font-medium text-slate-300">Belum ada arsip nota tersimpan</p>
-            <p className="mt-1 max-w-md text-xs text-slate-500">
+            <p className="mt-3 text-sm font-medium text-stone-700 dark:text-zinc-300">Belum ada arsip nota tersimpan</p>
+            <p className="mt-1 max-w-md text-xs text-stone-500 dark:text-zinc-400">
               Arsip otomatis dibuat saat Anda menandai lunas di Cetak Nota Vendor, menandai sudah dibayar di Tagihan Klien, atau menekan tombol Simpan Arsip.
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-slate-800">
+          <div className="divide-y divide-stone-200 dark:divide-zinc-800">
             {filtered.map((rec) => {
               const createdDate = rec.createdAt.slice(0, 10);
               return (
                 <div
                   key={rec.id}
-                  className="flex flex-col gap-3 p-4 hover:bg-slate-800/40 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-3 p-4 hover:bg-stone-50 dark:hover:bg-zinc-800/60 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-sm font-bold text-slate-100">
+                      <span className="font-mono text-sm font-bold text-stone-900 dark:text-zinc-100">
                         {rec.nomorNota}
                       </span>
                       <span
                         className={`rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${
                           rec.type === 'vendor'
-                            ? 'border-amber-700 bg-amber-950/70 text-amber-300'
-                            : 'border-emerald-700 bg-emerald-950/70 text-emerald-300'
+                            ? 'border-amber-300 dark:border-amber-700/80 bg-amber-50 dark:bg-amber-950/45 text-amber-800 dark:text-amber-300'
+                            : 'border-emerald-300 dark:border-emerald-700/80 bg-emerald-50 dark:bg-emerald-950/45 text-emerald-700 dark:text-emerald-400'
                         }`}
                       >
                         {rec.type === 'vendor' ? 'Nota Vendor' : 'Tagihan Klien'}
                       </span>
-                      <span className="text-[11px] font-mono text-slate-400">
+                      <span className="text-[11px] font-mono text-stone-500 dark:text-zinc-400">
                         {formatTanggalPendek(createdDate)}
                       </span>
                     </div>
-                    <div className="text-sm font-semibold text-slate-200">{rec.partyName}</div>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400 tabular-nums">
+                    <div className="text-sm font-semibold text-stone-800 dark:text-zinc-200">{rec.partyName}</div>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-500 dark:text-zinc-400 tabular-nums">
                       <span>{rec.totalRitase} ritase</span>
                       <span>·</span>
                       <span>{formatRibuan(rec.totalTonaseKg)} Kg</span>
                       <span>·</span>
                       <span>Periode: {rec.periodeLabel}</span>
                       <span>·</span>
-                      <span className="text-slate-300">{rec.statusLabel}</span>
+                      <span className="text-stone-700 dark:text-zinc-300">{rec.statusLabel}</span>
                     </div>
                   </div>
 
                   <div className="flex items-center justify-between gap-3 sm:justify-end">
                     <div className="text-right">
-                      <div className="text-[10px] text-slate-500">
+                      <div className="text-[10px] text-stone-500 dark:text-zinc-400">
                         {rec.type === 'vendor' ? 'Total Transfer' : 'Total Tagihan'}
                       </div>
-                      <div className="font-mono text-base font-bold text-slate-100 tabular-nums">
+                      <div className="font-mono text-base font-bold text-stone-900 dark:text-zinc-100 tabular-nums">
                         {formatRp(rec.totalBersih)}
                       </div>
                     </div>
@@ -148,7 +148,7 @@ export function ArsipNotaTab({
                       <button
                         type="button"
                         onClick={() => setActiveRecord(rec)}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-blue-700 bg-blue-950/70 px-3 py-1.5 text-xs font-semibold text-blue-200 hover:bg-blue-900/60"
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-teal-300 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-900 hover:bg-teal-100"
                       >
                         <Eye className="h-3.5 w-3.5" />
                         Lihat
@@ -156,7 +156,7 @@ export function ArsipNotaTab({
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(rec.id)}
-                        className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-lg border border-rose-800/70 bg-slate-950 text-rose-400 hover:bg-rose-950/60"
+                        className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-lg border border-rose-200 dark:border-rose-800/70 bg-stone-50 dark:bg-zinc-950/80 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50"
                         aria-label="Hapus arsip nota"
                         title="Hapus arsip nota"
                       >
@@ -178,21 +178,21 @@ export function ArsipNotaTab({
           role="dialog"
           aria-modal="true"
         >
-          <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
+          <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-stone-200 dark:border-zinc-800 px-5 py-4">
               <div>
-                <h3 className="font-mono text-base font-bold text-slate-100">
+                <h3 className="font-mono text-base font-bold text-stone-900 dark:text-zinc-100">
                   {activeRecord.nomorNota} ·{' '}
                   {activeRecord.type === 'vendor' ? 'Nota Vendor' : 'Tagihan Klien'}
                 </h3>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-stone-500 dark:text-zinc-400">
                   {activeRecord.partyName} · Disimpan {formatTanggalPendek(activeRecord.createdAt.slice(0, 10))}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveRecord(null)}
-                className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white"
+                className="rounded-lg p-2 text-stone-500 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100"
                 aria-label="Tutup"
               >
                 <X className="h-5 w-5" />
@@ -315,18 +315,18 @@ export function ArsipNotaTab({
           role="alertdialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
-            <h3 className="text-base font-semibold text-slate-100">
+          <div className="w-full max-w-md rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-2xl">
+            <h3 className="text-base font-semibold text-stone-900 dark:text-zinc-100">
               Hapus Arsip {recordToDelete.nomorNota}?
             </h3>
-            <p className="mt-2 text-sm text-slate-400">
+            <p className="mt-2 text-sm text-stone-500 dark:text-zinc-400">
               Hanya rekaman arsip nota yang dihapus. Data ritase asli tetap aman.
             </p>
             <div className="mt-6 flex items-center justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setConfirmDeleteId(null)}
-                className="min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800"
+                className="min-h-[40px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-4 py-2 text-sm font-medium text-stone-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800"
               >
                 Batal
               </button>

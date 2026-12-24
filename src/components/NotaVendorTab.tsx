@@ -11,7 +11,13 @@ import {
   Printer,
   RefreshCw,
 } from 'lucide-react';
-import { NotaAdjustment, NotaArchiveRecord, Ritase, Vendor } from '../types/transport';
+import {
+  NotaAdjustment,
+  NotaArchiveRecord,
+  NotaVendorFilters,
+  Ritase,
+  Vendor,
+} from '../types/transport';
 import { exportNotaVendorExcel } from '../utils/excelExport';
 import { exportNotaVendorPdf } from '../utils/pdfExport';
 import {
@@ -35,6 +41,8 @@ interface NotaVendorTabProps {
   ritase: Ritase[];
   notaAdjustments: Record<string, NotaAdjustment>;
   selectedVendorIdProp?: string;
+  filters?: NotaVendorFilters;
+  onFiltersChange?: (next: NotaVendorFilters) => void;
   preferredPrinter?: string;
   onSelectPrinter?: (printerName: string) => void;
   onUpdateNotaAdjustment: (key: string, adj: NotaAdjustment) => void;
@@ -57,6 +65,8 @@ export function NotaVendorTab({
   ritase,
   notaAdjustments,
   selectedVendorIdProp,
+  filters: externalFilters,
+  onFiltersChange,
   preferredPrinter,
   onSelectPrinter,
   onUpdateNotaAdjustment,
@@ -65,13 +75,37 @@ export function NotaVendorTab({
   onGoToUnreturnedSj,
   onNotify,
 }: NotaVendorTabProps) {
-  const [vendorId, setVendorId] = useState<string>(
-    selectedVendorIdProp || vendors[0]?.id || 'all'
+  const [localFilters, setLocalFilters] = useState<NotaVendorFilters>({
+    vendorId: selectedVendorIdProp || vendors[0]?.id || 'all',
+    dateFrom: '',
+    dateTo: '',
+    statusFilter: 'unpaid',
+    excludedByVendor: {},
+  });
+  const activeFilters = externalFilters ?? localFilters;
+  const { vendorId, dateFrom, dateTo, statusFilter, excludedByVendor } = activeFilters;
+  const updateFilters = (patch: Partial<NotaVendorFilters>) => {
+    const next = { ...activeFilters, ...patch };
+    if (onFiltersChange) onFiltersChange(next);
+    else setLocalFilters(next);
+  };
+  const setVendorId = (v: string) => updateFilters({ vendorId: v });
+  const setDateFrom = (v: string) => updateFilters({ dateFrom: v });
+  const setDateTo = (v: string) => updateFilters({ dateTo: v });
+  const setStatusFilter = (v: NotaStatusFilter) => updateFilters({ statusFilter: v });
+  const exclusionKey = vendorId || 'all';
+  const excludedIds = useMemo(
+    () => new Set(excludedByVendor[exclusionKey] || []),
+    [excludedByVendor, exclusionKey]
   );
-  const [dateFrom, setDateFrom] = useState<string>('');
-  const [dateTo, setDateTo] = useState<string>('');
-  const [statusFilter, setStatusFilter] = useState<NotaStatusFilter>('unpaid');
-  const [excludedIds, setExcludedIds] = useState<Set<string>>(() => new Set());
+  const setExcludedForCurrentVendor = (nextSet: Set<string>) => {
+    updateFilters({
+      excludedByVendor: {
+        ...excludedByVendor,
+        [exclusionKey]: Array.from(nextSet),
+      },
+    });
+  };
 
   const [copiedWa, setCopiedWa] = useState(false);
   const [exportingExcel, setExportingExcel] = useState(false);
@@ -109,14 +143,14 @@ export function NotaVendorTab({
   }, [isDesktop]);
 
   useEffect(() => {
-    if (selectedVendorIdProp) {
-      setVendorId(selectedVendorIdProp);
+    if (!externalFilters && selectedVendorIdProp) {
+      setLocalFilters((prev) => ({ ...prev, vendorId: selectedVendorIdProp }));
     }
-  }, [selectedVendorIdProp]);
+  }, [selectedVendorIdProp, externalFilters]);
 
   useEffect(() => {
     if (!vendorId && vendors.length > 0) {
-      setVendorId(vendors[0].id);
+      updateFilters({ vendorId: vendors[0].id });
     }
   }, [vendors, vendorId]);
 
@@ -176,21 +210,19 @@ export function NotaVendorTab({
   );
 
   const toggleItemSelection = (id: string) => {
-    setExcludedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    const next = new Set(excludedIds);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setExcludedForCurrentVendor(next);
   };
 
   const toggleAllSelection = () => {
     const allSelected =
       filteredItems.length > 0 && selectedItems.length === filteredItems.length;
     if (allSelected) {
-      setExcludedIds(new Set(filteredItems.map((r) => r.id)));
+      setExcludedForCurrentVendor(new Set(filteredItems.map((r) => r.id)));
     } else {
-      setExcludedIds(new Set());
+      setExcludedForCurrentVendor(new Set());
     }
   };
 
@@ -591,30 +623,30 @@ export function NotaVendorTab({
       {/* Control Panel (Dark UI, Hidden when printing) */}
       <div className="no-print space-y-5">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-100 sm:text-2xl">
+          <h1 className="text-xl font-bold tracking-tight text-stone-900 dark:text-zinc-100 sm:text-2xl">
             Cetak Rincian Pembayaran Vendor
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-stone-500 dark:text-zinc-400">
             Biaya Kartu GTO &amp; Claim Susut otomatis mengikuti data per ritase — barisnya hanya muncul di nota jika ada tagihan GTO atau susut melewati batas toleransi.
           </p>
         </div>
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* Filter Laporan */}
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-5 lg:col-span-6">
-            <h2 className="text-sm font-semibold text-slate-100 border-b border-slate-800 pb-2.5">
+          <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 lg:col-span-6">
+            <h2 className="text-sm font-semibold text-stone-900 dark:text-zinc-100 border-b border-stone-200 dark:border-zinc-800 pb-2.5">
               Filter Laporan Nota
             </h2>
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
-                <label htmlFor="nota-vendor" className="block text-xs font-semibold text-slate-300">
+                <label htmlFor="nota-vendor" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
                   Pilih Vendor
                 </label>
                 <select
                   id="nota-vendor"
                   value={vendorId}
                   onChange={(e) => setVendorId(e.target.value)}
-                  className="mt-1.5 w-full min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-medium text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="mt-1.5 w-full min-h-[42px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 text-sm font-medium text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 >
                   <option value="all">Semua Vendor (Rekap Gabungan)</option>
                   {vendors.map((v) => (
@@ -626,7 +658,7 @@ export function NotaVendorTab({
               </div>
 
               <div>
-                <label htmlFor="nota-from" className="block text-xs font-semibold text-slate-300">
+                <label htmlFor="nota-from" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
                   Dari Tanggal Muat
                 </label>
                 <input
@@ -634,12 +666,12 @@ export function NotaVendorTab({
                   type="date"
                   value={dateFrom}
                   onChange={(e) => setDateFrom(e.target.value)}
-                  className="mt-1.5 w-full min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="mt-1.5 w-full min-h-[40px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 font-mono text-sm text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 />
               </div>
 
               <div>
-                <label htmlFor="nota-to" className="block text-xs font-semibold text-slate-300">
+                <label htmlFor="nota-to" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
                   Sampai Tanggal Muat
                 </label>
                 <input
@@ -647,36 +679,43 @@ export function NotaVendorTab({
                   type="date"
                   value={dateTo}
                   onChange={(e) => setDateTo(e.target.value)}
-                  className="mt-1.5 w-full min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="mt-1.5 w-full min-h-[40px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 font-mono text-sm text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 />
               </div>
 
               <div className="sm:col-span-2 flex flex-col gap-2 sm:flex-row sm:items-end">
                 <div className="flex-1">
-                  <label htmlFor="nota-status" className="block text-xs font-semibold text-slate-300">
+                  <label htmlFor="nota-status" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
                     Filter Status Data
                   </label>
                   <select
                     id="nota-status"
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value as NotaStatusFilter)}
-                    className="mt-1.5 w-full min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="mt-1.5 w-full min-h-[40px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 text-sm text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                   >
                     <option value="unpaid">Hanya yang Belum Lunas (Default)</option>
                     <option value="paid">Arsip yang Sudah Lunas (Cetak Ulang)</option>
                     <option value="all">Semua (Belum Lunas + Arsip Lunas)</option>
                   </select>
                 </div>
-                {(dateFrom || dateTo) && (
+                {(dateFrom || dateTo || statusFilter !== 'unpaid' || excludedIds.size > 0) && (
                   <button
                     type="button"
                     onClick={() => {
-                      setDateFrom('');
-                      setDateTo('');
+                      updateFilters({
+                        dateFrom: '',
+                        dateTo: '',
+                        statusFilter: 'unpaid',
+                        excludedByVendor: {
+                          ...excludedByVendor,
+                          [exclusionKey]: [],
+                        },
+                      });
                     }}
-                    className="min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 whitespace-nowrap"
+                    className="min-h-[40px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 text-xs font-medium text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 whitespace-nowrap"
                   >
-                    Reset Tanggal
+                    Reset Filter
                   </button>
                 )}
               </div>
@@ -684,15 +723,15 @@ export function NotaVendorTab({
           </div>
 
           {/* Potongan Khusus Nota Ini */}
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-5 lg:col-span-6">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
-              <h2 className="text-sm font-semibold text-slate-100">
+          <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 lg:col-span-6">
+            <div className="flex items-center justify-between border-b border-stone-200 dark:border-zinc-800 pb-2.5">
+              <h2 className="text-sm font-semibold text-stone-900 dark:text-zinc-100">
                 Potongan Khusus Nota Ini
               </h2>
               <button
                 type="button"
                 onClick={() => onUpdateNotaAdjustment(activeAdjKey, DEFAULT_ADJ)}
-                className="text-[11px] font-medium text-slate-400 hover:text-slate-200"
+                className="text-[11px] font-medium text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100"
               >
                 Reset Harga Claim
               </button>
@@ -703,35 +742,35 @@ export function NotaVendorTab({
               <div
                 className={`rounded-lg border p-3.5 text-xs ${
                   totals.gtoVal > 0
-                    ? 'border-blue-800/70 bg-blue-950/25'
-                    : 'border-slate-800 bg-slate-950/60'
+                    ? 'border-teal-200 bg-teal-50'
+                    : 'border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-200">
+                  <span className="font-semibold text-stone-800 dark:text-zinc-200">
                     Biaya Kartu GTO (Dari Data Ritase)
                   </span>
                   <span
                     className={`font-mono font-bold tabular-nums ${
-                      totals.gtoVal > 0 ? 'text-blue-300' : 'text-slate-400'
+                      totals.gtoVal > 0 ? 'text-teal-800' : 'text-stone-500 dark:text-zinc-400'
                     }`}
                   >
                     {totals.gtoVal > 0 ? formatRp(totals.gtoVal) : 'Tidak Ada'}
                   </span>
                 </div>
                 {totals.gtoVal > 0 ? (
-                  <div className="mt-2 space-y-1 border-t border-blue-800/40 pt-2 text-[11px] text-slate-300">
+                  <div className="mt-2 space-y-1 border-t border-blue-800/40 pt-2 text-[11px] text-stone-700 dark:text-zinc-300">
                     {totals.gtoItems.map((g) => (
                       <div key={`gto-${g.r.id}`} className="flex justify-between gap-2 font-mono">
                         <span>
                           {formatTanggalPendek(g.r.tanggalMuat)} · {g.r.nopol}
                         </span>
-                        <span className="text-blue-200">{formatRp(g.biayaKartuGto)}</span>
+                        <span className="text-teal-900">{formatRp(g.biayaKartuGto)}</span>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="mt-1 text-[11px] text-slate-400">
+                  <p className="mt-1 text-[11px] text-stone-500 dark:text-zinc-400">
                     Tidak ada ritase yang memakai Kartu GTO. Baris GTO otomatis disembunyikan dari Nota.
                   </p>
                 )}
@@ -741,14 +780,14 @@ export function NotaVendorTab({
               <div
                 className={`rounded-lg border p-3.5 space-y-3 ${
                   totals.adaClaim
-                    ? 'border-amber-700/70 bg-amber-950/30'
-                    : 'border-emerald-800/60 bg-emerald-950/25'
+                    ? 'border-amber-300 dark:border-amber-700/80 bg-amber-50/80 dark:bg-amber-950/40'
+                    : 'border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/45'
                 }`}
               >
                 <div>
                   <label
                     htmlFor="nota-default-harga-claim"
-                    className="block text-xs font-semibold text-slate-200"
+                    className="block text-xs font-semibold text-stone-800 dark:text-zinc-200"
                   >
                     Harga Claim Susut per Kg (Default Nota Ini)
                   </label>
@@ -769,20 +808,20 @@ export function NotaVendorTab({
                       })
                     }
                     placeholder="Masukkan harga barang/Kg (misal: 8000)"
-                    className="mt-1.5 w-full min-h-[38px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-sm text-slate-100 tabular-nums placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                    className="mt-1.5 w-full min-h-[38px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-1.5 font-mono text-sm text-stone-900 dark:text-zinc-100 tabular-nums placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                   />
-                  <p className="mt-1 text-[11px] text-slate-400">
+                  <p className="mt-1 text-[11px] text-stone-500 dark:text-zinc-400">
                     Otomatis dipakai untuk ritase yang susutnya melewati batas toleransi (bisa juga diisi berbeda per nopol jika muncul di bawah).
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-2.5 text-xs">
-                  <span className="font-semibold text-slate-200">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-200 dark:border-zinc-800 pt-2.5 text-xs">
+                  <span className="font-semibold text-stone-800 dark:text-zinc-200">
                     Pengecekan Susut Per Nopol / Ritase
                   </span>
                   <span
                     className={`font-mono font-semibold ${
-                      totals.adaClaim ? 'text-amber-300' : 'text-emerald-300'
+                      totals.adaClaim ? 'text-amber-800 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-400'
                     }`}
                   >
                     {totals.claimItems.length} / {filteredItems.length} ritase kena claim
@@ -794,38 +833,38 @@ export function NotaVendorTab({
                     {totals.claimItems.map((item) => (
                       <div
                         key={`claim-input-${item.r.id}`}
-                        className="rounded-lg border border-amber-700/50 bg-slate-950/70 p-3 space-y-2"
+                        className="rounded-lg border border-amber-700/50 bg-stone-50 dark:bg-zinc-950/80 p-3 space-y-2"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span className="font-semibold text-amber-300">
+                          <span className="font-semibold text-amber-800 dark:text-amber-300">
                             {formatTanggalPendek(item.r.tanggalMuat)} · {item.r.nopol} ·{' '}
                             {item.r.jenisMuatan}
                           </span>
-                          <span className="font-mono font-bold text-amber-200 tabular-nums">
+                          <span className="font-mono font-bold text-amber-900 dark:text-amber-200 tabular-nums">
                             {formatRp(item.claimSusutRp)}
                           </span>
                         </div>
 
-                        <div className="grid grid-cols-3 gap-2 text-[11px] text-slate-400 font-mono tabular-nums">
+                        <div className="grid grid-cols-3 gap-2 text-[11px] text-stone-500 dark:text-zinc-400 font-mono tabular-nums">
                           <div>
-                            Muat: <span className="text-slate-200">{formatRibuan(item.beratMuatKg)} Kg</span>
+                            Muat: <span className="text-stone-800 dark:text-zinc-200">{formatRibuan(item.beratMuatKg)} Kg</span>
                           </div>
                           <div>
                             Susut:{' '}
-                            <span className="text-amber-300">
+                            <span className="text-amber-800 dark:text-amber-300">
                               {formatRibuan(item.susutAktualKg)} Kg ({item.susutPersen.toFixed(2)}%)
                             </span>
                           </div>
                           <div>
                             Tol {formatPersenLabel(item.toleransiPersen)}%:{' '}
-                            <span className="text-slate-200">{formatKgDesimal(item.toleransiKg)} Kg</span>
+                            <span className="text-stone-800 dark:text-zinc-200">{formatKgDesimal(item.toleransiKg)} Kg</span>
                           </div>
                         </div>
 
                         <div>
                           <label
                             htmlFor={`nota-harga-claim-${item.r.id}`}
-                            className="block text-xs font-semibold text-slate-200"
+                            className="block text-xs font-semibold text-stone-800 dark:text-zinc-200"
                           >
                             Harga Barang per Kg untuk Claim ({item.r.nopol})
                           </label>
@@ -837,9 +876,9 @@ export function NotaVendorTab({
                             value={item.tarifStr}
                             onChange={(e) => setRitaseClaimTarif(item.r.id, e.target.value)}
                             placeholder="Masukkan harga barang per kg..."
-                            className="mt-1 w-full min-h-[38px] rounded-lg border border-amber-600/60 bg-slate-950 px-3 py-1.5 font-mono text-sm text-slate-100 tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                            className="mt-1 w-full min-h-[38px] rounded-lg border border-amber-300/60 bg-stone-50 dark:bg-zinc-950/80 px-3 py-1.5 font-mono text-sm text-stone-900 dark:text-zinc-100 tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                           />
-                          <p className="mt-1 text-[11px] text-slate-400 font-mono tabular-nums">
+                          <p className="mt-1 text-[11px] text-stone-500 dark:text-zinc-400 font-mono tabular-nums">
                             ({formatRibuan(item.susutAktualKg)} − {formatKgDesimal(item.toleransiKg)}) Kg ={' '}
                             {formatKgDesimal(item.susutKenaClaimKg)} Kg × {formatRp(item.hargaClaimPerKg)} ={' '}
                             {formatRp(item.claimSusutRp)}
@@ -849,7 +888,7 @@ export function NotaVendorTab({
                     ))}
                   </div>
                 ) : (
-                  <div className="text-xs font-medium text-emerald-300">
+                  <div className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
                     Semua ritase pada filter ini berada dalam batas toleransi susut. Baris &amp; rincian claim susut tidak ditampilkan di Nota.
                   </div>
                 )}
@@ -862,22 +901,22 @@ export function NotaVendorTab({
         {(pendingBongkarCount > 0 || pendingSjCount > 0) && (
           <div className="space-y-2">
             {pendingBongkarCount > 0 && (
-              <div className="rounded-xl border border-amber-700/60 bg-amber-950/35 px-4 py-3 text-xs text-amber-200">
-                Ada <strong className="text-amber-100">{pendingBongkarCount} ritase</strong> sesuai filter ini yang{' '}
-                <strong className="text-amber-100">belum diisi Berat Bongkar</strong> (masih di jalan), sehingga belum dimasukkan ke rincian nota agar tagihan tidak salah hitung.
+              <div className="rounded-xl border border-amber-300 dark:border-amber-700/80 bg-amber-50 dark:bg-amber-950/45 px-4 py-3 text-xs text-amber-900 dark:text-amber-200">
+                Ada <strong className="text-amber-900 dark:text-amber-200">{pendingBongkarCount} ritase</strong> sesuai filter ini yang{' '}
+                <strong className="text-amber-900 dark:text-amber-200">belum diisi Berat Bongkar</strong> (masih di jalan), sehingga belum dimasukkan ke rincian nota agar tagihan tidak salah hitung.
               </div>
             )}
             {pendingSjCount > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-700/60 bg-amber-950/35 px-4 py-3 text-xs text-amber-200">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 dark:border-amber-700/80 bg-amber-50 dark:bg-amber-950/45 px-4 py-3 text-xs text-amber-900 dark:text-amber-200">
                 <span>
-                  Ada <strong className="text-amber-100">{pendingSjCount} ritase</strong> sudah bongkar tetapi{' '}
-                  <strong className="text-amber-100">Surat Jalan belum balik (belum lengkap)</strong>, sehingga belum dimasukkan ke nota/tagihan vendor.
+                  Ada <strong className="text-amber-900 dark:text-amber-200">{pendingSjCount} ritase</strong> sudah bongkar tetapi{' '}
+                  <strong className="text-amber-900 dark:text-amber-200">Surat Jalan belum balik (belum lengkap)</strong>, sehingga belum dimasukkan ke nota/tagihan vendor.
                 </span>
                 {onGoToUnreturnedSj && (
                   <button
                     type="button"
                     onClick={onGoToUnreturnedSj}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-amber-600/70 bg-amber-900/50 px-2.5 py-1 text-xs font-semibold text-amber-100 hover:bg-amber-800/60"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-amber-300/70 bg-amber-100 dark:bg-amber-900/45 px-2.5 py-1 text-xs font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-800/60"
                   >
                     Cek SJ Belum Balik
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -889,13 +928,13 @@ export function NotaVendorTab({
         )}
 
         {/* Action Buttons Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900 px-5 py-4">
-          <div className="text-xs text-slate-400">
-            Dipilih <strong className="text-slate-100">{selectedItems.length}/{filteredItems.length}</strong> ritase
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-5 py-4">
+          <div className="text-xs text-stone-500 dark:text-zinc-400">
+            Dipilih <strong className="text-stone-900 dark:text-zinc-100">{selectedItems.length}/{filteredItems.length}</strong> ritase
             {totals.unpaidCount > 0 && (
               <span>
                 {' '}
-                (<strong className="text-amber-400">{totals.unpaidCount}</strong> belum lunas)
+                (<strong className="text-amber-700 dark:text-amber-400">{totals.unpaidCount}</strong> belum lunas)
               </span>
             )}
           </div>
@@ -905,7 +944,7 @@ export function NotaVendorTab({
               type="button"
               disabled={totals.unpaidCount === 0}
               onClick={() => setConfirmLunasOpen(true)}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-emerald-700 bg-emerald-950/70 px-4 py-2 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-900/60 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-emerald-300 dark:border-emerald-700/80 bg-emerald-50 dark:bg-emerald-950/45 px-4 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 transition-colors hover:bg-emerald-100 dark:hover:bg-emerald-900/60 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
             >
               <CheckCircle2 className="h-4 w-4" />
               Tandai Terpilih LUNAS ({totals.unpaidCount})
@@ -923,7 +962,7 @@ export function NotaVendorTab({
                     onNotify(`Nota Vendor disimpan ke Riwayat Arsip (${noNota}).`);
                   }
                 }}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3.5 py-2 text-xs font-semibold text-stone-800 dark:text-zinc-200 transition-colors hover:bg-stone-100 dark:hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
               >
                 <Archive className="h-4 w-4" />
                 Simpan Arsip
@@ -934,10 +973,10 @@ export function NotaVendorTab({
               type="button"
               disabled={selectedItems.length === 0}
               onClick={handleCopyWhatsApp}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-4 py-2 text-xs font-semibold text-stone-800 dark:text-zinc-200 transition-colors hover:bg-stone-100 dark:hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
             >
               {copiedWa ? (
-                <Check className="h-4 w-4 text-emerald-400" />
+                <Check className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
               ) : (
                 <Copy className="h-4 w-4" />
               )}
@@ -956,7 +995,7 @@ export function NotaVendorTab({
 
             {isDesktop ? (
               <>
-                <div className="flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1">
+                <div className="flex items-center gap-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-2.5 py-1">
                   <select
                     aria-label="Pilih Printer"
                     value={selectedPrinter}
@@ -964,15 +1003,15 @@ export function NotaVendorTab({
                       setSelectedPrinter(e.target.value);
                       onSelectPrinter?.(e.target.value);
                     }}
-                    className="max-w-[190px] bg-transparent py-1 text-xs text-slate-200 focus:outline-none"
+                    className="max-w-[190px] bg-transparent py-1 text-xs text-stone-800 dark:text-zinc-200 focus:outline-none"
                   >
                     {printers.length === 0 ? (
-                      <option value="" className="bg-slate-900">
+                      <option value="" className="bg-white dark:bg-zinc-900">
                         Printer Default Windows
                       </option>
                     ) : (
                       printers.map((p) => (
-                        <option key={p.name} value={p.name} className="bg-slate-900">
+                        <option key={p.name} value={p.name} className="bg-white dark:bg-zinc-900">
                           {p.displayName}
                           {p.isDefault ? ' (Default)' : ''}
                         </option>
@@ -984,7 +1023,7 @@ export function NotaVendorTab({
                     onClick={() => void refreshPrinters()}
                     title="Muat ulang daftar printer"
                     aria-label="Muat ulang daftar printer"
-                    className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+                    className="rounded p-1 text-stone-500 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
                   </button>
@@ -1017,7 +1056,7 @@ export function NotaVendorTab({
                       onNotify
                     )
                   }
-                  className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-blue-700 bg-blue-950/70 px-4 py-2 text-xs font-semibold text-blue-200 transition-colors hover:bg-blue-900/60 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+                  className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-teal-300 bg-teal-50 px-4 py-2 text-xs font-semibold text-teal-900 transition-colors hover:bg-teal-100 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
                 >
                   <FileDown className="h-4 w-4" />
                   Simpan PDF
@@ -1033,7 +1072,7 @@ export function NotaVendorTab({
                       onNotify,
                     })
                   }
-                  className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+                  className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-teal-800 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-teal-900 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
                 >
                   <Printer className="h-4 w-4" />
                   Print (Dialog)
@@ -1045,7 +1084,7 @@ export function NotaVendorTab({
                   type="button"
                   disabled={filteredItems.length === 0 || exportingPdf}
                   onClick={handleExportPdf}
-                  className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+                  className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-teal-800 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-teal-900 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
                 >
                   <FileDown className="h-4 w-4" />
                   {exportingPdf
@@ -1064,7 +1103,7 @@ export function NotaVendorTab({
                         onNotify,
                       })
                     }
-                    className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
+                    className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-4 py-2 text-xs font-semibold text-stone-800 dark:text-zinc-200 transition-colors hover:bg-stone-100 dark:hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap"
                   >
                     <Printer className="h-4 w-4" />
                     Cetak / Print
@@ -1077,7 +1116,7 @@ export function NotaVendorTab({
       </div>
 
       {/* PREVIEW KERTAS NOTA PUTIH (A4 Landscape 1:1) */}
-      <div className="print-only-container rounded-xl border border-slate-700 bg-white p-5 sm:p-8 text-black">
+      <div className="print-only-container rounded-xl border border-stone-300 bg-white p-5 sm:p-8 text-black">
         <h2 className="text-center text-lg font-bold tracking-tight text-black sm:text-xl">
           Rincian Ongkos Pembayaran
         </h2>
@@ -1147,7 +1186,7 @@ export function NotaVendorTab({
                 <tr>
                   <td
                     colSpan={isAllVendors ? 12 : 11}
-                    className="border border-slate-900 px-4 py-8 text-center text-sm text-slate-500"
+                    className="border border-slate-900 px-4 py-8 text-center text-sm text-stone-500"
                   >
                     Tidak ada ritase untuk vendor dan filter yang dipilih.
                   </td>
@@ -1421,13 +1460,13 @@ export function NotaVendorTab({
           role="alertdialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
-            <h3 className="text-base font-semibold text-slate-100">
+          <div className="w-full max-w-md rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-2xl">
+            <h3 className="text-base font-semibold text-stone-900 dark:text-zinc-100">
               Tandai {totals.unpaidCount} Ritase Sebagai LUNAS?
             </h3>
-            <p className="mt-2 text-sm leading-relaxed text-slate-400">
+            <p className="mt-2 text-sm leading-relaxed text-stone-500 dark:text-zinc-400">
               Semua item ritase belum lunas pada nota ini akan diubah statusnya menjadi{' '}
-              <strong className="text-slate-100">LUNAS</strong>. Seluruh data tonase, OA/Kg, DP,
+              <strong className="text-stone-900 dark:text-zinc-100">LUNAS</strong>. Seluruh data tonase, OA/Kg, DP,
               ongkos, dan keuntungan akan tetap tersimpan utuh sebagai arsip dan bisa dicetak
               ulang kapan saja lewat filter &ldquo;Arsip yang Sudah Lunas&rdquo;.
             </p>
@@ -1435,7 +1474,7 @@ export function NotaVendorTab({
               <button
                 type="button"
                 onClick={() => setConfirmLunasOpen(false)}
-                className="inline-flex min-h-[40px] items-center justify-center rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800"
+                className="inline-flex min-h-[40px] items-center justify-center rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-4 py-2 text-sm font-medium text-stone-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800"
               >
                 Batal
               </button>

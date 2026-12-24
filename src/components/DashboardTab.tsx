@@ -21,8 +21,10 @@ import {
   Wallet,
 } from 'lucide-react';
 import {
+  AnalitikFilters,
   AppSettings,
   Client,
+  DashboardFilters,
   DashboardSubMenu,
   NotaAdjustment,
   NotaArchiveRecord,
@@ -30,6 +32,7 @@ import {
   Vendor,
 } from '../types/transport';
 import { DashboardAnalitikView } from './DashboardAnalitikView';
+import { DashboardDetailType, DashboardDetailView } from './DashboardDetailView';
 import { exportTagihanPusatExcel } from '../utils/excelExport';
 import { exportTagihanKlienPdf } from '../utils/pdfExport';
 import {
@@ -57,10 +60,17 @@ interface DashboardTabProps {
   ritase: Ritase[];
   notaAdjustments: Record<string, NotaAdjustment>;
   subMenu: DashboardSubMenu;
+  filters?: DashboardFilters;
+  onFiltersChange?: (next: DashboardFilters) => void;
+  analitikFilters?: AnalitikFilters;
+  onAnalitikFiltersChange?: (next: AnalitikFilters) => void;
   appSettings?: AppSettings;
   onUpdateAppSettings?: (patch: Partial<AppSettings>) => void;
   onChangeSubMenu: (sub: DashboardSubMenu) => void;
   onGoToVendorNota: (vendorId: string) => void;
+  onGoToKewajibanVendor?: () => void;
+  onGoToTagihanKlien?: () => void;
+  onGoToProfitBerjalan?: () => void;
   onGoToUnreturnedSj: () => void;
   onGoToTambahRitase: () => void;
   onGoToProfitCair?: () => void;
@@ -76,10 +86,17 @@ export function DashboardTab({
   ritase,
   notaAdjustments,
   subMenu,
+  filters: externalFilters,
+  onFiltersChange,
+  analitikFilters,
+  onAnalitikFiltersChange,
   appSettings,
   onUpdateAppSettings,
   onChangeSubMenu,
   onGoToVendorNota,
+  onGoToKewajibanVendor,
+  onGoToTagihanKlien,
+  onGoToProfitBerjalan,
   onGoToUnreturnedSj,
   onGoToTambahRitase,
   onGoToProfitCair,
@@ -88,15 +105,40 @@ export function DashboardTab({
   onTogglePusatPaymentStatus,
   onNotify,
 }: DashboardTabProps) {
-  const [selectedMonth, setSelectedMonth] = useState<string>('all');
-  const [selectedVendorId, setSelectedVendorId] = useState<string>(vendors[0]?.id || '');
-
-  // Sub-menu Tagihan Angkutan Klien
-  const [pusatVendorFilter, setPusatVendorFilter] = useState<string>('all');
-  const [pusatClientFilter, setPusatClientFilter] = useState<string>('all');
-  const [pusatPayFilter, setPusatPayFilter] = useState<'unpaid' | 'paid' | 'all'>('unpaid');
-  const [pusatDateFrom, setPusatDateFrom] = useState<string>('');
-  const [pusatDateTo, setPusatDateTo] = useState<string>('');
+  const [localFilters, setLocalFilters] = useState<DashboardFilters>({
+    selectedMonth: 'all',
+    selectedVendorId: vendors[0]?.id || '',
+    pusatVendorFilter: 'all',
+    pusatClientFilter: 'all',
+    pusatPayFilter: 'unpaid',
+    pusatDateFrom: '',
+    pusatDateTo: '',
+    excludedPusatByKey: {},
+  });
+  const activeFilters = externalFilters ?? localFilters;
+  const {
+    selectedMonth,
+    selectedVendorId,
+    pusatVendorFilter,
+    pusatClientFilter,
+    pusatPayFilter,
+    pusatDateFrom,
+    pusatDateTo,
+    excludedPusatByKey,
+  } = activeFilters;
+  const updateFilters = (patch: Partial<DashboardFilters>) => {
+    const next = { ...activeFilters, ...patch };
+    if (onFiltersChange) onFiltersChange(next);
+    else setLocalFilters(next);
+  };
+  const setSelectedMonth = (v: string) => updateFilters({ selectedMonth: v });
+  const setSelectedVendorId = (v: string) => updateFilters({ selectedVendorId: v });
+  const setPusatVendorFilter = (v: string) => updateFilters({ pusatVendorFilter: v });
+  const setPusatClientFilter = (v: string) => updateFilters({ pusatClientFilter: v });
+  const setPusatPayFilter = (v: 'unpaid' | 'paid' | 'all') =>
+    updateFilters({ pusatPayFilter: v });
+  const setPusatDateFrom = (v: string) => updateFilters({ pusatDateFrom: v });
+  const setPusatDateTo = (v: string) => updateFilters({ pusatDateTo: v });
   const [clientName, setClientName] = useState<string>(appSettings?.defaultClientName || '');
   const [clientPaymentInfo, setClientPaymentInfo] = useState<string>(
     appSettings?.defaultClientPaymentInfo || ''
@@ -105,7 +147,19 @@ export function DashboardTab({
     appSettings?.companyName || 'Smart Transportir'
   );
   const [showVendorColumn, setShowVendorColumn] = useState<boolean>(false);
-  const [excludedPusatIds, setExcludedPusatIds] = useState<Set<string>>(() => new Set());
+  const pusatExclusionKey = `${pusatClientFilter}::${pusatVendorFilter}`;
+  const excludedPusatIds = useMemo(
+    () => new Set(excludedPusatByKey[pusatExclusionKey] || []),
+    [excludedPusatByKey, pusatExclusionKey]
+  );
+  const setExcludedPusatForCurrent = (nextSet: Set<string>) => {
+    updateFilters({
+      excludedPusatByKey: {
+        ...excludedPusatByKey,
+        [pusatExclusionKey]: Array.from(nextSet),
+      },
+    });
+  };
   const [copiedPusatWa, setCopiedPusatWa] = useState(false);
   const [exportingPusatExcel, setExportingPusatExcel] = useState(false);
   const [exportingPusatPdf, setExportingPusatPdf] = useState(false);
@@ -113,6 +167,7 @@ export function DashboardTab({
   const [selectedPrinter, setSelectedPrinter] = useState<string>(
     appSettings?.preferredPrinter || ''
   );
+  const [activeDetail, setActiveDetail] = useState<DashboardDetailType | null>(null);
 
   const isDesktop = isElectronDesktop();
   const isNativeAndroid = Capacitor.isNativePlatform();
@@ -151,6 +206,12 @@ export function DashboardTab({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDesktop, subMenu]);
+
+  React.useEffect(() => {
+    if (subMenu !== 'ringkasan') {
+      setActiveDetail(null);
+    }
+  }, [subMenu]);
 
   const availableMonths = useMemo(() => {
     const months = new Set<string>();
@@ -369,21 +430,19 @@ export function DashboardTab({
   );
 
   const togglePusatItemSelection = (id: string) => {
-    setExcludedPusatIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    const next = new Set(excludedPusatIds);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setExcludedPusatForCurrent(next);
   };
 
   const toggleAllPusatSelection = () => {
     const allSelected =
       pusatBillingItems.length > 0 && selectedPusatItems.length === pusatBillingItems.length;
     if (allSelected) {
-      setExcludedPusatIds(new Set(pusatBillingItems.map((r) => r.id)));
+      setExcludedPusatForCurrent(new Set(pusatBillingItems.map((r) => r.id)));
     } else {
-      setExcludedPusatIds(new Set());
+      setExcludedPusatForCurrent(new Set());
     }
   };
 
@@ -615,10 +674,10 @@ export function DashboardTab({
       {/* Header & Filter Periode */}
       <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-100 sm:text-2xl">
+          <h1 className="text-xl font-bold tracking-tight text-stone-900 dark:text-zinc-100 sm:text-2xl">
             {subMenuTitle}
           </h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-stone-500 dark:text-zinc-400">
             {subMenu === 'analitik'
               ? 'Analisis grafik lingkaran untuk profit, ritase, tonase, claim susut aktif, dan arus uang jalan.'
               : subMenu === 'tagihan-pusat'
@@ -633,20 +692,20 @@ export function DashboardTab({
               <button
                 type="button"
                 onClick={() => onChangeSubMenu('analitik')}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800 whitespace-nowrap"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-xs font-semibold text-stone-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 whitespace-nowrap"
               >
-                <BarChart3 className="h-3.5 w-3.5 text-blue-400" />
+                <BarChart3 className="h-3.5 w-3.5 text-teal-700" />
                 Grafik &amp; Analitik
               </button>
             )}
-            <label htmlFor="dashboard-month-filter" className="text-xs font-medium text-slate-400 whitespace-nowrap">
+            <label htmlFor="dashboard-month-filter" className="text-xs font-medium text-stone-500 dark:text-zinc-400 whitespace-nowrap">
               Periode:
             </label>
             <select
               id="dashboard-month-filter"
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
-              className="min-h-[40px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-medium text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="min-h-[40px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-2 text-sm font-medium text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             >
               <option value="all">Semua Waktu ({ritase.length} ritase)</option>
               {availableMonths.map((m) => (
@@ -665,42 +724,44 @@ export function DashboardTab({
           vendors={vendors}
           ritase={ritase}
           notaAdjustments={notaAdjustments}
+          filters={analitikFilters}
+          onFiltersChange={onAnalitikFiltersChange}
           onGoToTambahRitase={onGoToTambahRitase}
         />
       )}
 
       {/* Peringatan Umur SJ & Piutang Macet */}
-      {subMenu === 'ringkasan' && (summary.sjTelatCount > 0 || summary.piutangMacetCount > 0) && (
+      {subMenu === 'ringkasan' && !activeDetail && (summary.sjTelatCount > 0 || summary.piutangMacetCount > 0) && (
         <div className="no-print grid grid-cols-1 gap-3 md:grid-cols-2">
           {summary.sjTelatCount > 0 && (
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-700/70 bg-amber-950/40 px-4 py-3 text-xs text-amber-200">
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-300 dark:border-amber-700/80 bg-amber-50/90 dark:bg-amber-950/45 px-4 py-3 text-xs text-amber-900 dark:text-amber-200">
               <div className="flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
                 <span>
-                  <strong className="text-amber-100">{summary.sjTelatCount} ritase</strong> SJ belum balik lebih dari 7 hari.
+                  <strong className="text-amber-900 dark:text-amber-200">{summary.sjTelatCount} ritase</strong> SJ belum balik lebih dari 7 hari.
                 </span>
               </div>
               <button
                 type="button"
-                onClick={onGoToUnreturnedSj}
-                className="shrink-0 font-semibold text-amber-100 underline hover:text-white"
+                onClick={() => setActiveDetail('sj-belum')}
+                className="shrink-0 font-semibold text-amber-900 dark:text-amber-200 underline hover:text-amber-950 dark:hover:text-amber-100"
               >
                 Cek
               </button>
             </div>
           )}
           {summary.piutangMacetCount > 0 && (
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-700/70 bg-rose-950/40 px-4 py-3 text-xs text-rose-200">
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-300 dark:border-rose-700/80 bg-rose-50/90 dark:bg-rose-950/45 px-4 py-3 text-xs text-rose-900 dark:text-rose-200">
               <div className="flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+                <AlertTriangle className="h-4 w-4 shrink-0 text-rose-700 dark:text-rose-400" />
                 <span>
-                  <strong className="text-rose-100">{summary.piutangMacetCount} tagihan klien</strong> belum cair lebih dari 14 hari.
+                  <strong className="text-rose-900 dark:text-rose-200">{summary.piutangMacetCount} tagihan klien</strong> belum cair lebih dari 14 hari.
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => onChangeSubMenu('tagihan-pusat')}
-                className="shrink-0 font-semibold text-rose-100 underline hover:text-white"
+                className="shrink-0 font-semibold text-rose-900 dark:text-rose-200 underline hover:text-rose-950 dark:hover:text-rose-100"
               >
                 Tagih
               </button>
@@ -709,152 +770,237 @@ export function DashboardTab({
         </div>
       )}
 
-      {/* 4 Kartu Ringkasan Utama (Profit Sudah Cair dipindah ke menu terpisah) */}
-      {subMenu === 'ringkasan' && (
+      {/* Tatap Muka Rincian Khusus per Kartu Dashboard */}
+      {subMenu === 'ringkasan' && activeDetail && (
+        <DashboardDetailView
+          detailType={activeDetail}
+          selectedMonth={selectedMonth}
+          ritase={filteredRitase}
+          vendors={vendors}
+          clients={clients}
+          onBack={() => setActiveDetail(null)}
+          onGoToTagihanKlien={(clientId) => {
+            if (clientId) {
+              updateFilters({
+                pusatClientFilter: clientId,
+                pusatPayFilter: 'unpaid',
+                pusatVendorFilter: 'all',
+              });
+              onChangeSubMenu('tagihan-pusat');
+            } else if (onGoToTagihanKlien) {
+              onGoToTagihanKlien();
+            } else {
+              onChangeSubMenu('tagihan-pusat');
+            }
+          }}
+          onGoToVendorNota={(vId) => {
+            if (vId === 'all' && onGoToKewajibanVendor) onGoToKewajibanVendor();
+            else onGoToVendorNota(vId);
+          }}
+          onGoToProfitCair={onGoToProfitCair}
+          onGoToUnreturnedSj={onGoToUnreturnedSj}
+        />
+      )}
+
+      {/* 4 Kartu Ringkasan Utama — klik membuka tatap muka rincian sendiri */}
+      {subMenu === 'ringkasan' && !activeDetail && (
         <div className="no-print grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => setActiveDetail('piutang')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setActiveDetail('piutang');
+              }
+            }}
+            className="group cursor-pointer rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 text-left transition-all hover:-translate-y-0.5 hover:border-teal-500 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+          >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-slate-400">
+              <span className="text-xs font-medium text-stone-500 dark:text-zinc-400">
                 Piutang Siap Tagih (SJ Lengkap)
               </span>
-              <Receipt className="h-4 w-4 text-slate-500 shrink-0" />
+              <Receipt className="h-4 w-4 text-stone-500 dark:text-zinc-400 shrink-0 transition-colors group-hover:text-teal-700" />
             </div>
-            <div className="mt-3 font-mono text-xl font-bold tracking-tight text-slate-100 tabular-nums">
+            <div className="mt-3 font-mono text-xl font-bold tracking-tight text-stone-900 dark:text-zinc-100 tabular-nums">
               {formatRp(summary.tagihanPusatBelumDibayar)}
             </div>
-            <p className="mt-2 text-xs text-slate-400">
-              {summary.countPusatBelumDibayar} ritase siap ditagih ke klien
-            </p>
+            <div className="mt-2 flex items-center justify-between gap-2 text-xs text-stone-500 dark:text-zinc-400">
+              <span>{summary.countPusatBelumDibayar} ritase siap ditagih</span>
+              <span className="font-semibold text-teal-700 whitespace-nowrap group-hover:underline">
+                Rincian →
+              </span>
+            </div>
             {summary.countPusatTertahanSj > 0 && (
-              <p className="mt-1 font-mono text-[11px] text-amber-300 tabular-nums">
+              <p className="mt-1 font-mono text-[11px] text-amber-800 dark:text-amber-300 tabular-nums">
                 Tertahan SJ: {summary.countPusatTertahanSj} ({formatRp(summary.tagihanPusatTertahanSj)})
               </p>
             )}
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => setActiveDetail('kewajiban')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setActiveDetail('kewajiban');
+              }
+            }}
+            className="group cursor-pointer rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 text-left transition-all hover:-translate-y-0.5 hover:border-amber-400 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+          >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-slate-400">
+              <span className="text-xs font-medium text-stone-500 dark:text-zinc-400">
                 Kewajiban Vendor (SJ Lengkap)
               </span>
-              <Wallet className="h-4 w-4 text-slate-500 shrink-0" />
+              <Wallet className="h-4 w-4 text-stone-500 dark:text-zinc-400 shrink-0 transition-colors group-hover:text-amber-700" />
             </div>
             <div
               className={`mt-3 font-mono text-xl font-bold tracking-tight tabular-nums ${
-                summary.sisaKewajibanVendor === 0 ? 'text-emerald-400' : 'text-amber-400'
+                summary.sisaKewajibanVendor === 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'
               }`}
             >
               {formatRp(summary.sisaKewajibanVendor)}
             </div>
-            <p className="mt-2 text-xs text-slate-400">
-              {summary.countVendorBelumLunas === 0
-                ? 'Semua tagihan siap bayar sudah lunas'
-                : `${summary.countVendorBelumLunas} ritase siap bayar (potong UJ)`}
-            </p>
+            <div className="mt-2 flex items-center justify-between gap-2 text-xs text-stone-500 dark:text-zinc-400">
+              <span>
+                {summary.countVendorBelumLunas === 0
+                  ? 'Semua siap bayar lunas'
+                  : `${summary.countVendorBelumLunas} ritase siap bayar`}
+              </span>
+              <span className="font-semibold text-teal-700 whitespace-nowrap group-hover:underline">
+                Rincian →
+              </span>
+            </div>
             {summary.countVendorTertahanSj > 0 && (
-              <p className="mt-1 font-mono text-[11px] text-rose-300 tabular-nums">
+              <p className="mt-1 font-mono text-[11px] text-rose-700 dark:text-rose-400 tabular-nums">
                 Tertahan SJ: {summary.countVendorTertahanSj} ({formatRp(summary.sisaVendorTertahanSj)})
               </p>
             )}
           </div>
 
-          <div className="rounded-xl border border-sky-900/60 bg-slate-900 p-5">
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => setActiveDetail('profit')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setActiveDetail('profit');
+              }
+            }}
+            className="group cursor-pointer rounded-xl border border-teal-200 bg-white dark:bg-zinc-900 p-5 text-left transition-all hover:-translate-y-0.5 hover:border-teal-500 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+          >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-sky-300">
+              <span className="text-xs font-medium text-teal-800">
                 Profit Berjalan (SJ Sudah Pulang)
               </span>
-              <Clock3 className="h-4 w-4 text-sky-400 shrink-0" />
+              <Clock3 className="h-4 w-4 text-teal-700 shrink-0" />
             </div>
             <div
               className={`mt-3 font-mono text-xl font-bold tracking-tight tabular-nums ${
-                summary.profitOnTheGo >= 0 ? 'text-sky-300' : 'text-rose-400'
+                summary.profitOnTheGo >= 0 ? 'text-teal-800' : 'text-rose-700 dark:text-rose-400'
               }`}
             >
               {formatRp(summary.profitOnTheGo)}
             </div>
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-xs text-slate-400 tabular-nums">
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-xs text-stone-500 dark:text-zinc-400 tabular-nums">
               <span>
                 {summary.profitOnTheGoCount} ritase · Margin {marginPersen.replace('.', ',')}%
               </span>
-              {onGoToProfitCair && (
+              {onGoToProfitCair ? (
                 <button
                   type="button"
-                  onClick={onGoToProfitCair}
-                  className="font-semibold text-emerald-400 hover:underline whitespace-nowrap"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onGoToProfitCair();
+                  }}
+                  className="font-semibold text-emerald-700 dark:text-emerald-400 hover:underline whitespace-nowrap"
                 >
                   Profit Cair →
                 </button>
+              ) : (
+                <span className="font-semibold text-teal-800 whitespace-nowrap group-hover:underline">
+                  Rincian →
+                </span>
               )}
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => setActiveDetail('sj-belum')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setActiveDetail('sj-belum');
+              }
+            }}
+            className="group cursor-pointer rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 text-left transition-all hover:-translate-y-0.5 hover:border-amber-400 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+          >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-slate-400">
+              <span className="text-xs font-medium text-stone-500 dark:text-zinc-400">
                 SJ Balik Belum Diterima
               </span>
               {summary.sjBelumBalikCount > 0 ? (
-                <FileWarning className="h-4 w-4 text-amber-400 shrink-0" />
+                <FileWarning className="h-4 w-4 text-amber-700 dark:text-amber-400 shrink-0" />
               ) : (
-                <AlertCircle className="h-4 w-4 text-emerald-400 shrink-0" />
+                <AlertCircle className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
               )}
             </div>
             <div className="mt-3 flex items-baseline gap-2">
               <span
                 className={`font-mono text-xl font-bold tracking-tight tabular-nums ${
-                  summary.sjBelumBalikCount > 0 ? 'text-amber-400' : 'text-emerald-400'
+                  summary.sjBelumBalikCount > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'
                 }`}
               >
                 {summary.sjBelumBalikCount}
               </span>
-              <span className="text-sm text-slate-400">ritase</span>
+              <span className="text-sm text-stone-500 dark:text-zinc-400">ritase</span>
             </div>
             <div className="mt-2 flex items-center justify-between gap-2">
-              <span className="text-xs text-slate-400">
+              <span className="text-xs text-stone-500 dark:text-zinc-400">
                 {summary.sjBelumBalikCount === 0
                   ? 'Semua SJ lengkap'
                   : summary.sjTelatCount > 0
                   ? `${summary.sjTelatCount} telat > 7 hari`
                   : 'Menunggu dokumen'}
               </span>
-              {summary.sjBelumBalikCount > 0 && (
-                <button
-                  type="button"
-                  onClick={onGoToUnreturnedSj}
-                  className="text-xs font-semibold text-blue-400 hover:underline whitespace-nowrap"
-                >
-                  Cek SJ
-                </button>
-              )}
+              <span className="text-xs font-semibold text-teal-700 group-hover:underline whitespace-nowrap">
+                Rincian →
+              </span>
             </div>
           </div>
         </div>
       )}
 
       {/* SUB-MENU 1: RINGKASAN UTAMA */}
-      {subMenu === 'ringkasan' && (
+      {subMenu === 'ringkasan' && !activeDetail && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div className="flex flex-col justify-between rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <div className="flex flex-col justify-between rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
             <div>
-              <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
-                <Building2 className="h-4 w-4 text-blue-400" />
+              <div className="flex items-center gap-2 text-sm font-semibold text-stone-900 dark:text-zinc-100">
+                <Building2 className="h-4 w-4 text-teal-700" />
                 Kewajiban Per Vendor
               </div>
-              <p className="mt-2 text-sm text-slate-400">
+              <p className="mt-2 text-sm text-stone-500 dark:text-zinc-400">
                 {vendorsWithUnpaidCount === 0
                   ? 'Semua vendor sudah lunas pada periode ini.'
                   : `Ada ${vendorsWithUnpaidCount} dari ${vendors.length} vendor yang memiliki tagihan belum lunas.`}
               </p>
             </div>
-            <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between">
-              <span className="font-mono text-xs text-slate-400 tabular-nums">
+            <div className="mt-4 pt-3 border-t border-stone-200 dark:border-zinc-800 flex items-center justify-between">
+              <span className="font-mono text-xs text-stone-500 dark:text-zinc-400 tabular-nums">
                 Total belum lunas:{' '}
-                <strong className="text-slate-100">{formatRp(summary.sisaKewajibanVendor)}</strong>
+                <strong className="text-stone-900 dark:text-zinc-100">{formatRp(summary.sisaKewajibanVendor)}</strong>
               </span>
               <button
                 type="button"
                 onClick={() => onChangeSubMenu('per-vendor')}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-400 hover:text-blue-300 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 hover:text-teal-900 whitespace-nowrap"
               >
                 Pilih Vendor
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -862,27 +1008,27 @@ export function DashboardTab({
             </div>
           </div>
 
-          <div className="flex flex-col justify-between rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <div className="flex flex-col justify-between rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
             <div>
-              <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
-                <Receipt className="h-4 w-4 text-emerald-400" />
+              <div className="flex items-center gap-2 text-sm font-semibold text-stone-900 dark:text-zinc-100">
+                <Receipt className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
                 Tagihan Angkutan Klien (Siap Cetak)
               </div>
-              <p className="mt-2 text-sm text-slate-400">
+              <p className="mt-2 text-sm text-stone-500 dark:text-zinc-400">
                 {summary.countPusatBelumDibayar === 0
                   ? 'Seluruh tagihan angkutan pada periode ini sudah dibayar.'
                   : `Terdapat ${summary.countPusatBelumDibayar} ritase yang belum ditagihkan / dibayar oleh klien.`}
               </p>
             </div>
-            <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-between">
-              <span className="font-mono text-xs text-slate-400 tabular-nums">
+            <div className="mt-4 pt-3 border-t border-stone-200 dark:border-zinc-800 flex items-center justify-between">
+              <span className="font-mono text-xs text-stone-500 dark:text-zinc-400 tabular-nums">
                 Total belum dibayar:{' '}
-                <strong className="text-slate-100">{formatRp(summary.tagihanPusatBelumDibayar)}</strong>
+                <strong className="text-stone-900 dark:text-zinc-100">{formatRp(summary.tagihanPusatBelumDibayar)}</strong>
               </span>
               <button
                 type="button"
                 onClick={() => onChangeSubMenu('tagihan-pusat')}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-400 hover:text-blue-300 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 hover:text-teal-900 whitespace-nowrap"
               >
                 Cetak Tagihan Klien
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -895,17 +1041,17 @@ export function DashboardTab({
       {/* SUB-MENU 2: PILIH VENDOR */}
       {subMenu === 'per-vendor' && (
         <div className="space-y-4">
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <label htmlFor="sub-select-vendor" className="block text-xs font-semibold text-slate-300">
+                <label htmlFor="sub-select-vendor" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
                   Pilih Vendor yang Ingin Dilihat
                 </label>
                 <select
                   id="sub-select-vendor"
                   value={activeVendorDetail?.vendorId || ''}
                   onChange={(e) => setSelectedVendorId(e.target.value)}
-                  className="mt-1.5 w-full sm:w-80 min-h-[42px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-semibold text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="mt-1.5 w-full sm:w-80 min-h-[42px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 text-sm font-semibold text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 >
                   {vendorSummaries.map((v) => (
                     <option key={v.vendorId} value={v.vendorId}>
@@ -919,7 +1065,7 @@ export function DashboardTab({
                 <button
                   type="button"
                   onClick={() => onGoToVendorNota(activeVendorDetail.vendorId)}
-                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500 whitespace-nowrap self-start sm:self-end"
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-teal-800 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-900 whitespace-nowrap self-start sm:self-end"
                 >
                   Cetak Nota Vendor Ini
                   <ArrowUpRight className="h-4 w-4" />
@@ -928,7 +1074,7 @@ export function DashboardTab({
             </div>
 
             {vendorSummaries.length > 0 && (
-              <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-800 pt-3">
+              <div className="mt-4 flex flex-wrap gap-2 border-t border-stone-200 dark:border-zinc-800 pt-3">
                 {vendorSummaries.map((v) => {
                   const isCurrent = activeVendorDetail?.vendorId === v.vendorId;
                   return (
@@ -938,8 +1084,8 @@ export function DashboardTab({
                       onClick={() => setSelectedVendorId(v.vendorId)}
                       className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
                         isCurrent
-                          ? 'border-blue-500 bg-blue-950/70 text-blue-300 font-semibold'
-                          : 'border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
+                          ? 'border-teal-700 bg-teal-50 text-teal-800 font-semibold'
+                          : 'border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800'
                       }`}
                     >
                       {v.vendorName}{' '}
@@ -954,52 +1100,52 @@ export function DashboardTab({
           </div>
 
           {activeVendorDetail ? (
-            <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
-              <div className="grid grid-cols-2 gap-4 border-b border-slate-800 bg-slate-950/60 p-5 sm:grid-cols-4">
+            <div className="overflow-hidden rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+              <div className="grid grid-cols-2 gap-4 border-b border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 p-5 sm:grid-cols-4">
                 <div>
-                  <div className="text-xs text-slate-400">Siap Tagih (SJ Lengkap)</div>
+                  <div className="text-xs text-stone-500 dark:text-zinc-400">Siap Tagih (SJ Lengkap)</div>
                   <div
                     className={`mt-1 font-mono text-lg font-bold tabular-nums ${
-                      activeVendorDetail.unpaidAmount === 0 ? 'text-emerald-400' : 'text-amber-400'
+                      activeVendorDetail.unpaidAmount === 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'
                     }`}
                   >
                     {formatRp(activeVendorDetail.unpaidAmount)}
                   </div>
                   {activeVendorDetail.heldSjCount > 0 && (
-                    <div className="mt-0.5 font-mono text-[11px] text-rose-300 tabular-nums">
+                    <div className="mt-0.5 font-mono text-[11px] text-rose-700 dark:text-rose-400 tabular-nums">
                       Tertahan SJ: {activeVendorDetail.heldSjCount} ({formatRp(activeVendorDetail.heldSjAmount)})
                     </div>
                   )}
                 </div>
                 <div>
-                  <div className="text-xs text-slate-400">Ritase Siap Bayar</div>
-                  <div className="mt-1 font-mono text-lg font-bold text-slate-100 tabular-nums">
+                  <div className="text-xs text-stone-500 dark:text-zinc-400">Ritase Siap Bayar</div>
+                  <div className="mt-1 font-mono text-lg font-bold text-stone-900 dark:text-zinc-100 tabular-nums">
                     {activeVendorDetail.unpaidCount} / {activeVendorDetail.totalRitase}
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs text-slate-400">Total Tonase Bongkar</div>
-                  <div className="mt-1 font-mono text-lg font-bold text-slate-100 tabular-nums">
+                  <div className="text-xs text-stone-500 dark:text-zinc-400">Total Tonase Bongkar</div>
+                  <div className="mt-1 font-mono text-lg font-bold text-stone-900 dark:text-zinc-100 tabular-nums">
                     {formatRibuan(activeVendorDetail.totalTonase)} Kg
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs text-slate-400">Total Ongkos (Arsip+Aktif)</div>
-                  <div className="mt-1 font-mono text-lg font-bold text-slate-100 tabular-nums">
+                  <div className="text-xs text-stone-500 dark:text-zinc-400">Total Ongkos (Arsip+Aktif)</div>
+                  <div className="mt-1 font-mono text-lg font-bold text-stone-900 dark:text-zinc-100 tabular-nums">
                     {formatRp(activeVendorDetail.totalNilaiOngkos)}
                   </div>
                 </div>
               </div>
 
               {activeVendorDetail.items.length === 0 ? (
-                <div className="p-8 text-center text-sm text-slate-400">
+                <div className="p-8 text-center text-sm text-stone-500 dark:text-zinc-400">
                   Belum ada data ritase untuk vendor ini pada periode terpilih.
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-xs">
                     <thead>
-                      <tr className="border-b border-slate-800 bg-slate-950/40 font-semibold text-slate-400">
+                      <tr className="border-b border-stone-200 dark:border-zinc-800 bg-stone-50/70 dark:bg-zinc-950/60 font-semibold text-stone-500 dark:text-zinc-400">
                         <th className="px-4 py-3">Tanggal</th>
                         <th className="px-3 py-3">Nopol / Sopir</th>
                         <th className="px-3 py-3">Muatan &amp; Rute</th>
@@ -1009,34 +1155,34 @@ export function DashboardTab({
                         <th className="px-4 py-3 text-right">Status</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-800/80">
+                    <tbody className="divide-y divide-stone-200/80 dark:divide-zinc-800">
                       {activeVendorDetail.items
                         .slice()
                         .sort((a, b) => b.tanggalMuat.localeCompare(a.tanggalMuat))
                         .map((r) => {
                           const m = computeRitaseMetrics(r);
                           return (
-                            <tr key={r.id} className="hover:bg-slate-800/40">
-                              <td className="px-4 py-3 font-mono text-slate-200 tabular-nums">
+                            <tr key={r.id} className="hover:bg-stone-50 dark:hover:bg-zinc-800/60">
+                              <td className="px-4 py-3 font-mono text-stone-800 dark:text-zinc-200 tabular-nums">
                                 {formatTanggalPendek(r.tanggalMuat)}
                               </td>
                               <td className="px-3 py-3">
-                                <span className="font-mono font-semibold text-blue-400">
+                                <span className="font-mono font-semibold text-teal-700">
                                   {r.nopol}
                                 </span>
                                 <span className="text-slate-600"> · </span>
-                                <span className="text-slate-300">{r.namaSopir}</span>
+                                <span className="text-stone-700 dark:text-zinc-300">{r.namaSopir}</span>
                               </td>
-                              <td className="px-3 py-3 text-slate-300">
+                              <td className="px-3 py-3 text-stone-700 dark:text-zinc-300">
                                 {r.jenisMuatan} ({r.lokasiMuat} → {r.lokasiBongkar})
                               </td>
-                              <td className="px-3 py-3 text-right font-mono text-slate-200 tabular-nums">
+                              <td className="px-3 py-3 text-right font-mono text-stone-800 dark:text-zinc-200 tabular-nums">
                                 {m.isSelesaiBongkar ? formatRibuan(r.beratBongkarKg) : m.timbanganStatus}
                               </td>
-                              <td className="px-3 py-3 text-right font-mono font-semibold text-slate-100 tabular-nums">
+                              <td className="px-3 py-3 text-right font-mono font-semibold text-stone-900 dark:text-zinc-100 tabular-nums">
                                 {m.isSelesaiBongkar ? formatRp(m.jumlahOngkosVendor) : '-'}
                               </td>
-                              <td className="px-3 py-3 text-right font-mono text-slate-300 tabular-nums">
+                              <td className="px-3 py-3 text-right font-mono text-stone-700 dark:text-zinc-300 tabular-nums">
                                 <div>
                                   {formatRp(m.uangJalan)} ({m.sumberUangJalan}
                                   {m.sumberUangJalan === 'Pusat'
@@ -1049,7 +1195,7 @@ export function DashboardTab({
                                   )
                                 </div>
                                 {m.uangJalanHoldBroker > 0 && (
-                                  <div className="text-[10px] text-amber-300">
+                                  <div className="text-[10px] text-amber-800 dark:text-amber-300">
                                     Tf {formatRp(m.uangJalanVendor)} · Hold {formatRp(m.uangJalanHoldBroker)}
                                   </div>
                                 )}
@@ -1058,8 +1204,8 @@ export function DashboardTab({
                                 <span
                                   className={
                                     r.vendorPaymentStatus === 'Lunas'
-                                      ? 'text-emerald-400'
-                                      : 'text-amber-400'
+                                      ? 'text-emerald-700 dark:text-emerald-400'
+                                      : 'text-amber-700 dark:text-amber-400'
                                   }
                                 >
                                   {r.vendorPaymentStatus === 'Lunas' ? 'LUNAS' : 'Belum Lunas'}
@@ -1074,7 +1220,7 @@ export function DashboardTab({
               )}
             </div>
           ) : (
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-sm text-slate-400">
+            <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-8 text-center text-sm text-stone-500 dark:text-zinc-400">
               Belum ada vendor terdaftar.
             </div>
           )}
@@ -1084,12 +1230,12 @@ export function DashboardTab({
       {/* SUB-MENU 3: TAGIHAN ANGKUTAN KLIEN (BERSIH TANPA KATA PUSAT & TANPA PROFIT) */}
       {subMenu === 'tagihan-pusat' && (
         <div className="space-y-4">
-          <div className="no-print rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4">
+          <div className="no-print rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 space-y-4">
             {/* Baris 1: Pilih Master Klien, Nama Klien, Nama Pengirim, Rekening Tujuan */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {clients.length > 0 && (
                 <div>
-                  <label htmlFor="pusat-client-filter" className="block text-xs font-semibold text-slate-300">
+                  <label htmlFor="pusat-client-filter" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
                     Pilih Klien (Master Klien)
                   </label>
                   <select
@@ -1106,7 +1252,7 @@ export function DashboardTab({
                         }
                       }
                     }}
-                    className="mt-1.5 w-full min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-medium text-slate-100"
+                    className="mt-1.5 w-full min-h-[40px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 text-sm font-medium text-stone-900 dark:text-zinc-100"
                   >
                     <option value="all">Semua Klien</option>
                     {clients.map((c) => (
@@ -1119,7 +1265,7 @@ export function DashboardTab({
               )}
 
               <div>
-                <label htmlFor="invoice-client-name" className="block text-xs font-semibold text-slate-300">
+                <label htmlFor="invoice-client-name" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
                   Kepada Yth. (Nama Perusahaan / Klien)
                 </label>
                 <input
@@ -1131,12 +1277,12 @@ export function DashboardTab({
                     onUpdateAppSettings?.({ defaultClientName: clientName.trim() })
                   }
                   placeholder="Contoh: PT Charoen Pokphand / Bagian Keuangan"
-                  className="mt-1.5 w-full min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="mt-1.5 w-full min-h-[40px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 text-sm text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 />
               </div>
 
               <div>
-                <label htmlFor="invoice-company-name" className="block text-xs font-semibold text-slate-300">
+                <label htmlFor="invoice-company-name" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
                   Dari / Nama Usaha Anda
                 </label>
                 <input
@@ -1150,12 +1296,12 @@ export function DashboardTab({
                     })
                   }
                   placeholder="Smart Transportir"
-                  className="mt-1.5 w-full min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="mt-1.5 w-full min-h-[40px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 text-sm text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 />
               </div>
 
               <div>
-                <label htmlFor="invoice-payment-info" className="block text-xs font-semibold text-slate-300">
+                <label htmlFor="invoice-payment-info" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
                   Rekening Tujuan Transfer (Punya Kita)
                 </label>
                 <input
@@ -1167,17 +1313,17 @@ export function DashboardTab({
                     onUpdateAppSettings?.({ defaultClientPaymentInfo: clientPaymentInfo.trim() })
                   }
                   placeholder="BCA 1234567890 a/n ..."
-                  className="mt-1.5 w-full min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="mt-1.5 w-full min-h-[40px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 font-mono text-sm text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 />
               </div>
 
               <div className="flex flex-col justify-end">
-                <label className="flex min-h-[40px] cursor-pointer items-center gap-2.5 rounded-lg border border-slate-800 bg-slate-950 px-3.5 py-2 text-xs font-medium text-slate-200 select-none">
+                <label className="flex min-h-[40px] cursor-pointer items-center gap-2.5 rounded-lg border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 px-3.5 py-2 text-xs font-medium text-stone-800 dark:text-zinc-200 select-none">
                   <input
                     type="checkbox"
                     checked={showVendorColumn}
                     onChange={(e) => setShowVendorColumn(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-600 bg-slate-900 text-blue-500 focus:ring-blue-500"
+                    className="h-4 w-4 rounded border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-blue-500 focus:ring-teal-600"
                   />
                   <span>Tampilkan kolom nama vendor di cetakan</span>
                 </label>
@@ -1187,14 +1333,14 @@ export function DashboardTab({
             {/* Baris 2: Filter Armada, Status Pembayaran Klien, Rentang Tanggal, Total Tagihan */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
               <div>
-                <label htmlFor="pusat-vendor-filter" className="block text-xs font-semibold text-slate-300">
+                <label htmlFor="pusat-vendor-filter" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
                   Filter Armada / Vendor
                 </label>
                 <select
                   id="pusat-vendor-filter"
                   value={pusatVendorFilter}
                   onChange={(e) => setPusatVendorFilter(e.target.value)}
-                  className="mt-1.5 w-full min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-medium text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="mt-1.5 w-full min-h-[40px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 text-sm font-medium text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 >
                   <option value="all">Semua Armada (Gabungan)</option>
                   {vendors.map((v) => (
@@ -1206,7 +1352,7 @@ export function DashboardTab({
               </div>
 
               <div>
-                <label htmlFor="pusat-pay-filter" className="block text-xs font-semibold text-slate-300">
+                <label htmlFor="pusat-pay-filter" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
                   Status Pembayaran Klien
                 </label>
                 <select
@@ -1215,7 +1361,7 @@ export function DashboardTab({
                   onChange={(e) =>
                     setPusatPayFilter(e.target.value as 'unpaid' | 'paid' | 'all')
                   }
-                  className="mt-1.5 w-full min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="mt-1.5 w-full min-h-[40px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 text-sm text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 >
                   <option value="unpaid">Belum Dibayar</option>
                   <option value="paid">Sudah Dibayar</option>
@@ -1224,7 +1370,7 @@ export function DashboardTab({
               </div>
 
               <div>
-                <label htmlFor="pusat-date-from" className="block text-xs font-semibold text-slate-300">
+                <label htmlFor="pusat-date-from" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
                   Dari Tanggal Muat
                 </label>
                 <input
@@ -1232,12 +1378,12 @@ export function DashboardTab({
                   type="date"
                   value={pusatDateFrom}
                   onChange={(e) => setPusatDateFrom(e.target.value)}
-                  className="mt-1.5 w-full min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="mt-1.5 w-full min-h-[40px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 font-mono text-sm text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 />
               </div>
 
               <div>
-                <label htmlFor="pusat-date-to" className="block text-xs font-semibold text-slate-300">
+                <label htmlFor="pusat-date-to" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
                   Sampai Tanggal Muat
                 </label>
                 <div className="mt-1.5 flex items-center gap-2">
@@ -1246,7 +1392,7 @@ export function DashboardTab({
                     type="date"
                     value={pusatDateTo}
                     onChange={(e) => setPusatDateTo(e.target.value)}
-                    className="w-full min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="w-full min-h-[40px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 font-mono text-sm text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                   />
                   {(pusatDateFrom || pusatDateTo) && (
                     <button
@@ -1255,7 +1401,7 @@ export function DashboardTab({
                         setPusatDateFrom('');
                         setPusatDateTo('');
                       }}
-                      className="min-h-[40px] rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 whitespace-nowrap"
+                      className="min-h-[40px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-2.5 py-2 text-xs font-medium text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 whitespace-nowrap"
                     >
                       Reset
                     </button>
@@ -1263,12 +1409,12 @@ export function DashboardTab({
                 </div>
               </div>
 
-              <div className="flex flex-col justify-end rounded-lg border border-slate-800 bg-slate-950 px-4 py-2.5">
-                <div className="text-[11px] font-medium text-slate-400">
+              <div className="flex flex-col justify-end rounded-lg border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 px-4 py-2.5">
+                <div className="text-[11px] font-medium text-stone-500 dark:text-zinc-400">
                   Dipilih {selectedPusatItems.length}/{pusatBillingItems.length} Ritase ·{' '}
                   {formatRibuan(pusatBillingTotals.totalTonase)} Kg
                 </div>
-                <div className="font-mono text-lg font-bold text-slate-100 tabular-nums">
+                <div className="font-mono text-lg font-bold text-stone-900 dark:text-zinc-100 tabular-nums">
                   {formatRp(pusatBillingTotals.totalTagihanPusat)}
                 </div>
               </div>
@@ -1276,8 +1422,8 @@ export function DashboardTab({
 
             {/* Pilihan Printer Windows PC */}
             {isDesktop && (
-              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-3.5 py-2.5">
-                <label htmlFor="pusat-printer-select" className="text-xs font-semibold text-slate-300 whitespace-nowrap">
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 px-3.5 py-2.5">
+                <label htmlFor="pusat-printer-select" className="text-xs font-semibold text-stone-700 dark:text-zinc-300 whitespace-nowrap">
                   Printer PC:
                 </label>
                 <select
@@ -1288,7 +1434,7 @@ export function DashboardTab({
                     setSelectedPrinter(next);
                     onUpdateAppSettings?.({ preferredPrinter: next });
                   }}
-                  className="min-h-[36px] flex-1 min-w-[200px] max-w-sm rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="min-h-[36px] flex-1 min-w-[200px] max-w-sm rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2.5 py-1 text-xs text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 >
                   {printers.length === 0 ? (
                     <option value="">Printer Default Windows</option>
@@ -1305,7 +1451,7 @@ export function DashboardTab({
                   type="button"
                   onClick={refreshPrinters}
                   title="Muat ulang daftar printer"
-                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300 hover:bg-slate-800"
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2.5 py-1 text-xs font-medium text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   Refresh Printer
@@ -1313,7 +1459,7 @@ export function DashboardTab({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-200 dark:border-zinc-800 pt-3">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
@@ -1330,7 +1476,7 @@ export function DashboardTab({
                         : `${unpaidIds.length} tagihan ditandai Sudah Dibayar.`
                     );
                   }}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-700 bg-emerald-950/70 px-3.5 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-900/60 disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700/80 bg-emerald-50 dark:bg-emerald-950/45 px-3.5 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
                 >
                   <CheckCircle2 className="h-4 w-4" />
                   Tandai Terpilih Dibayar ({pusatBillingTotals.unpaidCount})
@@ -1348,7 +1494,7 @@ export function DashboardTab({
                         onNotify(`Tagihan Klien disimpan ke Riwayat Arsip (${noNota}).`);
                       }
                     }}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-45 whitespace-nowrap"
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-1.5 text-xs font-semibold text-stone-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 disabled:opacity-45 whitespace-nowrap"
                   >
                     <Archive className="h-3.5 w-3.5" />
                     Simpan Arsip
@@ -1361,10 +1507,10 @@ export function DashboardTab({
                   type="button"
                   disabled={selectedPusatItems.length === 0}
                   onClick={handleCopyPusatWa}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-45 whitespace-nowrap"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3.5 py-1.5 text-xs font-semibold text-stone-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 disabled:opacity-45 whitespace-nowrap"
                 >
                   {copiedPusatWa ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                    <Check className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                   ) : (
                     <Copy className="h-3.5 w-3.5" />
                   )}
@@ -1375,7 +1521,7 @@ export function DashboardTab({
                   type="button"
                   disabled={pusatBillingItems.length === 0 || exportingPusatExcel}
                   onClick={handleExportPusatExcel}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-700 bg-emerald-800 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-45 whitespace-nowrap"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700/80 bg-emerald-800 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-45 whitespace-nowrap"
                 >
                   <FileSpreadsheet className="h-3.5 w-3.5" />
                   {exportingPusatExcel ? 'Menyiapkan...' : 'Download Excel (.xlsx)'}
@@ -1389,7 +1535,7 @@ export function DashboardTab({
                       onClick={() =>
                         savePageAsPdf(`Tagihan-Angkutan-${getTodayIso()}.pdf`, onNotify)
                       }
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-blue-700 bg-blue-950/70 px-3.5 py-1.5 text-xs font-semibold text-blue-200 hover:bg-blue-900/60 disabled:opacity-45 whitespace-nowrap"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-teal-300 bg-teal-50 px-3.5 py-1.5 text-xs font-semibold text-teal-900 hover:bg-teal-100 disabled:opacity-45 whitespace-nowrap"
                     >
                       <FileDown className="h-3.5 w-3.5" />
                       Simpan PDF
@@ -1405,7 +1551,7 @@ export function DashboardTab({
                           onNotify,
                         })
                       }
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-45 whitespace-nowrap"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-teal-800 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-900 disabled:opacity-45 whitespace-nowrap"
                     >
                       <Printer className="h-3.5 w-3.5" />
                       Print Langsung
@@ -1421,7 +1567,7 @@ export function DashboardTab({
                           onNotify,
                         })
                       }
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-45 whitespace-nowrap"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-1.5 text-xs font-semibold text-stone-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 disabled:opacity-45 whitespace-nowrap"
                     >
                       <Printer className="h-3.5 w-3.5" />
                       Print (Dialog)
@@ -1433,7 +1579,7 @@ export function DashboardTab({
                       type="button"
                       disabled={pusatBillingItems.length === 0 || exportingPusatPdf}
                       onClick={handleExportPusatPdf}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-45 whitespace-nowrap"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-teal-800 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-900 disabled:opacity-45 whitespace-nowrap"
                     >
                       <FileDown className="h-3.5 w-3.5" />
                       {exportingPusatPdf
@@ -1448,7 +1594,7 @@ export function DashboardTab({
                         type="button"
                         disabled={pusatBillingItems.length === 0}
                         onClick={() => printCurrentPage({ onNotify })}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-45 whitespace-nowrap"
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3.5 py-1.5 text-xs font-semibold text-stone-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 disabled:opacity-45 whitespace-nowrap"
                       >
                         <Printer className="h-3.5 w-3.5" />
                         Cetak / Print Tagihan
@@ -1463,19 +1609,19 @@ export function DashboardTab({
           {(pusatPendingBongkarCount > 0 || pusatPendingSjCount > 0) && (
             <div className="no-print space-y-2">
               {pusatPendingBongkarCount > 0 && (
-                <div className="rounded-xl border border-amber-700/60 bg-amber-950/35 px-4 py-3 text-xs text-amber-200">
-                  Ada <strong className="text-amber-100">{pusatPendingBongkarCount} ritase</strong> belum diisi Berat Bongkar, sehingga belum dimasukkan ke tagihan.
+                <div className="rounded-xl border border-amber-300 dark:border-amber-700/80 bg-amber-50 dark:bg-amber-950/45 px-4 py-3 text-xs text-amber-900 dark:text-amber-200">
+                  Ada <strong className="text-amber-900 dark:text-amber-200">{pusatPendingBongkarCount} ritase</strong> belum diisi Berat Bongkar, sehingga belum dimasukkan ke tagihan.
                 </div>
               )}
               {pusatPendingSjCount > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-700/60 bg-amber-950/35 px-4 py-3 text-xs text-amber-200">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 dark:border-amber-700/80 bg-amber-50 dark:bg-amber-950/45 px-4 py-3 text-xs text-amber-900 dark:text-amber-200">
                   <span>
-                    Ada <strong className="text-amber-100">{pusatPendingSjCount} ritase</strong> sudah bongkar tetapi Surat Jalan belum balik (belum lengkap), sehingga belum dimasukkan ke tagihan klien.
+                    Ada <strong className="text-amber-900 dark:text-amber-200">{pusatPendingSjCount} ritase</strong> sudah bongkar tetapi Surat Jalan belum balik (belum lengkap), sehingga belum dimasukkan ke tagihan klien.
                   </span>
                   <button
                     type="button"
                     onClick={onGoToUnreturnedSj}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-amber-600/70 bg-amber-900/50 px-2.5 py-1 text-xs font-semibold text-amber-100 hover:bg-amber-800/60"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-amber-300/70 bg-amber-100 dark:bg-amber-900/45 px-2.5 py-1 text-xs font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-800/60"
                   >
                     Cek SJ Belum Balik
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -1486,7 +1632,7 @@ export function DashboardTab({
           )}
 
           {/* Printable White Paper Preview — Bebas kata "Pusat" & bebas data profit/vendor internal */}
-          <div className="print-only-container rounded-xl border border-slate-700 bg-white p-5 sm:p-8 text-black">
+          <div className="print-only-container rounded-xl border border-stone-300 bg-white p-5 sm:p-8 text-black">
             <h2 className="text-center text-lg font-bold tracking-tight text-black sm:text-xl">
               RINCIAN TAGIHAN ANGKUTAN
             </h2>
@@ -1528,7 +1674,7 @@ export function DashboardTab({
             </div>
 
             {pusatBillingItems.length === 0 ? (
-              <div className="py-10 text-center text-sm text-slate-500">
+              <div className="py-10 text-center text-sm text-stone-500">
                 Tidak ada data tagihan angkutan untuk filter saat ini.
               </div>
             ) : (
@@ -1662,8 +1808,8 @@ export function DashboardTab({
                               }}
                               className={`inline-flex min-h-[28px] items-center gap-1 rounded border px-2 py-1 text-[11px] font-bold transition-colors ${
                                 isPusatPaid
-                                  ? 'border-emerald-700 bg-emerald-100 text-emerald-900 hover:bg-emerald-200'
-                                  : 'border-amber-600 bg-amber-100 text-amber-950 hover:bg-amber-200'
+                                  ? 'border-emerald-300 bg-emerald-100 text-emerald-900 hover:bg-emerald-200'
+                                  : 'border-amber-300 bg-amber-100 text-amber-950 hover:bg-amber-200'
                               }`}
                             >
                               <CheckCircle2 className="h-3 w-3 shrink-0" />

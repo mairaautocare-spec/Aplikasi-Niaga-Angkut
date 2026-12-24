@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
@@ -16,11 +16,14 @@ import {
   FileCode2,
   FileSpreadsheet,
   LayoutDashboard,
+  Moon,
   MoreVertical,
+  Palette,
   PlusCircle,
   Printer,
   RotateCcw,
   Share2,
+  Sun,
   TrendingUp,
   Upload,
   X,
@@ -34,12 +37,18 @@ import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButto
 import { ProfitCairTab } from './components/ProfitCairTab';
 import { SjPhotoModal } from './components/SjPhotoModal';
 import { TambahRitaseView } from './components/TambahRitaseView';
+import { ThemePickerModal } from './components/ThemePickerModal';
 import { VendorTab } from './components/VendorTab';
 import { useTransportStore } from './hooks/useTransportStore';
 import {
+  AnalitikFilters,
   BrokerDatabase,
+  DaftarRitaseFilters,
+  DashboardFilters,
   DashboardSubMenu,
   MainMenuId,
+  NotaVendorFilters,
+  ProfitCairFilters,
   Ritase,
   RitasePhoto,
   SjPhotoCategory,
@@ -52,6 +61,7 @@ import {
   isRitaseSelesaiPenuh,
 } from './utils/formatters';
 import { isElectronDesktop, saveTextFileDesktop } from './utils/printHelper';
+import { getBgPreset } from './utils/themes';
 
 export default function App() {
   const {
@@ -95,10 +105,70 @@ export default function App() {
 
   const [editingRitase, setEditingRitase] = useState<Ritase | null>(null);
   const [duplicatingRitase, setDuplicatingRitase] = useState<Ritase | null>(null);
-  const [notaVendorId, setNotaVendorId] = useState<string>('');
-  const [ritaseSjFilter, setRitaseSjFilter] = useState<'all' | 'belum' | 'lengkap'>('all');
+
+  // Session-persistent filter & per-vendor checkbox states (tersimpan selama aplikasi terbuka)
+  const [dashboardFilters, setDashboardFilters] = useState<DashboardFilters>(() => ({
+    selectedMonth: 'all',
+    selectedVendorId: '',
+    pusatVendorFilter: 'all',
+    pusatClientFilter: 'all',
+    pusatPayFilter: 'unpaid',
+    pusatDateFrom: '',
+    pusatDateTo: '',
+    excludedPusatByKey: {},
+  }));
+  const [analitikFilters, setAnalitikFilters] = useState<AnalitikFilters>(() => ({
+    granularity: 'monthly',
+    sortMetric: 'time-asc',
+    vendorFilter: 'all',
+    commodityFilter: 'all',
+    statusScope: 'selesai',
+    dateFrom: '',
+    dateTo: '',
+  }));
+  const [activeRitaseFilters, setActiveRitaseFilters] = useState<DaftarRitaseFilters>(() => ({
+    searchQuery: '',
+    vendorFilter: 'all',
+    timbanganFilter: 'all',
+    sjFilter: 'all',
+    statusFilter: 'all',
+    pusatFilter: 'all',
+  }));
+  const [completedRitaseFilters, setCompletedRitaseFilters] = useState<DaftarRitaseFilters>(() => ({
+    searchQuery: '',
+    vendorFilter: 'all',
+    timbanganFilter: 'all',
+    sjFilter: 'all',
+    statusFilter: 'all',
+    pusatFilter: 'all',
+  }));
+  const [notaFilters, setNotaFilters] = useState<NotaVendorFilters>(() => ({
+    vendorId: '',
+    dateFrom: '',
+    dateTo: '',
+    statusFilter: 'unpaid',
+    excludedByVendor: {},
+  }));
+  const [profitCairFilters, setProfitCairFilters] = useState<ProfitCairFilters>(() => ({
+    selectedMonth: 'all',
+    vendorFilter: 'all',
+    dateFrom: '',
+    dateTo: '',
+  }));
+
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [themeModalOpen, setThemeModalOpen] = useState(false);
+
+  const activeMode = appSettings.themeMode || 'light';
+  const activeAccent = appSettings.themeAccent || 'teal';
+  const activeBg = appSettings.themeBg || 'alabaster';
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', activeMode === 'dark');
+    document.documentElement.setAttribute('data-accent', activeAccent);
+    document.documentElement.setAttribute('data-bg', activeBg);
+  }, [activeMode, activeAccent, activeBg]);
 
   // Selective Backup JSON State
   const [backupModalOpen, setBackupModalOpen] = useState(false);
@@ -222,9 +292,6 @@ export default function App() {
     if (menu !== 'tambah-ritase') {
       setEditingRitase(null);
       setDuplicatingRitase(null);
-    }
-    if (menu !== 'daftar-ritase') {
-      setRitaseSjFilter('all');
     }
     if (menu === 'dashboard' && sub) {
       setDashboardSubMenu(sub);
@@ -796,16 +863,16 @@ export default function App() {
   const isEmptyDb = db.vendors.length === 0 && db.ritase.length === 0;
 
   const sidebarContent = (
-    <div className="flex h-full flex-col justify-between bg-slate-900 text-slate-100">
+    <div className="flex h-full flex-col justify-between bg-white dark:bg-zinc-900 text-stone-900 dark:text-zinc-100">
       <div className="space-y-6 p-4">
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3 lg:hidden">
-          <span className="font-display text-base font-bold text-slate-100">
+        <div className="flex items-center justify-between border-b border-stone-200 dark:border-zinc-800 pb-3 lg:hidden">
+          <span className="font-display text-base font-bold text-stone-900 dark:text-zinc-100">
             Menu Navigasi
           </span>
           <button
             type="button"
             onClick={() => setSidebarOpenMobile(false)}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-stone-300 dark:border-zinc-700 text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800"
             aria-label="Tutup menu"
           >
             <X className="h-4 w-4" />
@@ -820,8 +887,8 @@ export default function App() {
               onClick={() => navigateTo('dashboard', 'ringkasan')}
               className={`flex w-full min-h-[42px] items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors ${
                 activeMenu === 'dashboard'
-                  ? 'bg-blue-600 text-white'
-                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                  ? 'bg-teal-50 text-teal-900'
+                  : 'text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
               }`}
             >
               <LayoutDashboard className="h-4 w-4 shrink-0" />
@@ -829,14 +896,14 @@ export default function App() {
             </button>
 
             {/* Sub-menu Dashboard di samping kiri */}
-            <div className="mt-1 ml-4 space-y-1 border-l border-slate-800 pl-3">
+            <div className="mt-1 ml-4 space-y-1 border-l border-stone-200 dark:border-zinc-800 pl-3">
               <button
                 type="button"
                 onClick={() => navigateTo('dashboard', 'ringkasan')}
                 className={`flex w-full min-h-[34px] items-center rounded-md px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
                   activeMenu === 'dashboard' && dashboardSubMenu === 'ringkasan'
-                    ? 'bg-slate-800 text-blue-400 font-semibold'
-                    : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
+                    ? 'bg-teal-50/70 text-teal-800 font-semibold'
+                    : 'text-stone-500 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
                 }`}
               >
                 Ringkasan Utama
@@ -846,8 +913,8 @@ export default function App() {
                 onClick={() => navigateTo('dashboard', 'analitik')}
                 className={`flex w-full min-h-[34px] items-center rounded-md px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
                   activeMenu === 'dashboard' && dashboardSubMenu === 'analitik'
-                    ? 'bg-slate-800 text-blue-400 font-semibold'
-                    : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
+                    ? 'bg-teal-50/70 text-teal-800 font-semibold'
+                    : 'text-stone-500 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
                 }`}
               >
                 Grafik &amp; Analitik
@@ -857,8 +924,8 @@ export default function App() {
                 onClick={() => navigateTo('dashboard', 'per-vendor')}
                 className={`flex w-full min-h-[34px] items-center rounded-md px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
                   activeMenu === 'dashboard' && dashboardSubMenu === 'per-vendor'
-                    ? 'bg-slate-800 text-blue-400 font-semibold'
-                    : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
+                    ? 'bg-teal-50/70 text-teal-800 font-semibold'
+                    : 'text-stone-500 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
                 }`}
               >
                 Pilih Vendor ({db.vendors.length})
@@ -868,8 +935,8 @@ export default function App() {
                 onClick={() => navigateTo('dashboard', 'tagihan-pusat')}
                 className={`flex w-full min-h-[34px] items-center rounded-md px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${
                   activeMenu === 'dashboard' && dashboardSubMenu === 'tagihan-pusat'
-                    ? 'bg-slate-800 text-blue-400 font-semibold'
-                    : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
+                    ? 'bg-teal-50/70 text-teal-800 font-semibold'
+                    : 'text-stone-500 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
                 }`}
               >
                 Tagihan Klien
@@ -887,8 +954,8 @@ export default function App() {
             }}
             className={`flex w-full min-h-[42px] items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors ${
               activeMenu === 'tambah-ritase'
-                ? 'bg-blue-600 text-white'
-                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                ? 'bg-teal-50 text-teal-900'
+                : 'text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
             }`}
           >
             <PlusCircle className="h-4 w-4 shrink-0" />
@@ -901,15 +968,15 @@ export default function App() {
             onClick={() => navigateTo('daftar-ritase')}
             className={`flex w-full min-h-[42px] items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors ${
               activeMenu === 'daftar-ritase'
-                ? 'bg-blue-600 text-white'
-                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                ? 'bg-teal-50 text-teal-900'
+                : 'text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
             }`}
           >
             <span className="flex items-center gap-3">
               <ClipboardList className="h-4 w-4 shrink-0" />
               <span>Ritase Berjalan</span>
             </span>
-            <span className="font-mono text-xs opacity-80">{activeRitaseCount}</span>
+            <span className="font-mono text-xs opacity-75">{activeRitaseCount}</span>
           </button>
 
           {/* 4. Menu Terpisah: Ritase Selesai (Arsip Beres) */}
@@ -918,15 +985,15 @@ export default function App() {
             onClick={() => navigateTo('ritase-selesai')}
             className={`flex w-full min-h-[42px] items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors ${
               activeMenu === 'ritase-selesai'
-                ? 'bg-emerald-700 text-white'
-                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                ? 'bg-emerald-50 dark:bg-emerald-950/45 text-emerald-900 dark:text-emerald-200'
+                : 'text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
             }`}
           >
             <span className="flex items-center gap-3">
               <Archive className="h-4 w-4 shrink-0" />
               <span>Ritase Selesai</span>
             </span>
-            <span className="font-mono text-xs opacity-80">{completedRitaseCount}</span>
+            <span className="font-mono text-xs opacity-75">{completedRitaseCount}</span>
           </button>
 
           {/* 5. Menu Terpisah: Profit Sudah Cair */}
@@ -935,15 +1002,15 @@ export default function App() {
             onClick={() => navigateTo('profit-cair')}
             className={`flex w-full min-h-[42px] items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors ${
               activeMenu === 'profit-cair'
-                ? 'bg-emerald-600 text-white'
-                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                ? 'bg-emerald-50 dark:bg-emerald-950/45 text-emerald-900 dark:text-emerald-200'
+                : 'text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
             }`}
           >
             <span className="flex items-center gap-3">
               <TrendingUp className="h-4 w-4 shrink-0" />
               <span>Profit Sudah Cair</span>
             </span>
-            <span className="font-mono text-xs opacity-80">{completedRitaseCount}</span>
+            <span className="font-mono text-xs opacity-75">{completedRitaseCount}</span>
           </button>
 
           {/* 6. Cetak Rincian Pembayaran Vendor */}
@@ -952,8 +1019,8 @@ export default function App() {
             onClick={() => navigateTo('nota')}
             className={`flex w-full min-h-[42px] items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors ${
               activeMenu === 'nota'
-                ? 'bg-blue-600 text-white'
-                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                ? 'bg-teal-50 text-teal-900'
+                : 'text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
             }`}
           >
             <Printer className="h-4 w-4 shrink-0" />
@@ -966,8 +1033,8 @@ export default function App() {
             onClick={() => navigateTo('dashboard', 'tagihan-pusat')}
             className={`flex w-full min-h-[42px] items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors ${
               activeMenu === 'dashboard' && dashboardSubMenu === 'tagihan-pusat'
-                ? 'bg-blue-600 text-white'
-                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                ? 'bg-teal-50 text-teal-900'
+                : 'text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
             }`}
           >
             <Printer className="h-4 w-4 shrink-0" />
@@ -980,15 +1047,15 @@ export default function App() {
             onClick={() => navigateTo('arsip-nota')}
             className={`flex w-full min-h-[42px] items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors ${
               activeMenu === 'arsip-nota'
-                ? 'bg-blue-600 text-white'
-                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                ? 'bg-teal-50 text-teal-900'
+                : 'text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
             }`}
           >
             <span className="flex items-center gap-3">
               <Archive className="h-4 w-4 shrink-0" />
               <span>Riwayat Arsip Nota</span>
             </span>
-            <span className="font-mono text-xs opacity-80">
+            <span className="font-mono text-xs opacity-75">
               {(db.notaArchives || []).length}
             </span>
           </button>
@@ -999,15 +1066,15 @@ export default function App() {
             onClick={() => navigateTo('vendor')}
             className={`flex w-full min-h-[42px] items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors ${
               activeMenu === 'vendor'
-                ? 'bg-blue-600 text-white'
-                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                ? 'bg-teal-50 text-teal-900'
+                : 'text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
             }`}
           >
             <span className="flex items-center gap-3">
               <Building2 className="h-4 w-4 shrink-0" />
               <span>Master Data Vendor</span>
             </span>
-            <span className="font-mono text-xs opacity-80">{db.vendors.length}</span>
+            <span className="font-mono text-xs opacity-75">{db.vendors.length}</span>
           </button>
 
           {/* 10. Master Data Klien */}
@@ -1016,8 +1083,8 @@ export default function App() {
             onClick={() => navigateTo('klien')}
             className={`flex w-full min-h-[42px] items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors ${
               activeMenu === 'klien'
-                ? 'bg-blue-600 text-white'
-                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                ? 'bg-teal-50 text-teal-900'
+                : 'text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
             }`}
           >
             <span className="flex items-center gap-3">
@@ -1030,7 +1097,34 @@ export default function App() {
       </div>
 
       {/* Arsip & Pengelolaan Data Lokal di bawah Sidebar */}
-      <div className="border-t border-slate-800 p-4 space-y-2">
+      <div className="border-t border-stone-200 dark:border-zinc-800 p-4 space-y-2">
+        <button
+          type="button"
+          onClick={() => {
+            setThemeModalOpen(true);
+            setSidebarOpenMobile(false);
+          }}
+          className="flex w-full min-h-[38px] items-center justify-between gap-2 rounded-lg border border-teal-200 bg-teal-50/70 px-3 py-2 text-xs font-semibold text-teal-900 hover:bg-teal-100"
+        >
+          <span className="flex items-center gap-2.5">
+            <Palette className="h-3.5 w-3.5 shrink-0 text-teal-700" />
+            <span>Tema &amp; Warna</span>
+          </span>
+          <span className="inline-flex items-center gap-1 text-[10px] font-medium opacity-80">
+            {activeMode === 'dark' ? (
+              <>
+                <Moon className="h-3 w-3" />
+                Gelap
+              </>
+            ) : (
+              <>
+                <Sun className="h-3 w-3" />
+                Terang
+              </>
+            )}
+          </span>
+        </button>
+
         <PWAInstallButton
           variant="sidebar"
           onInstalled={() =>
@@ -1041,7 +1135,7 @@ export default function App() {
         <button
           type="button"
           onClick={openBackupModal}
-          className="flex w-full min-h-[38px] items-center gap-2.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+          className="flex w-full min-h-[38px] items-center gap-2.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 text-xs font-semibold text-stone-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800"
         >
           <Download className="h-3.5 w-3.5 shrink-0" />
           <span>Backup Data (JSON)</span>
@@ -1050,7 +1144,7 @@ export default function App() {
         <button
           type="button"
           onClick={() => setRestoreModalOpen(true)}
-          className="flex w-full min-h-[38px] items-center gap-2.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+          className="flex w-full min-h-[38px] items-center gap-2.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 text-xs font-semibold text-stone-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800"
         >
           <Upload className="h-3.5 w-3.5 shrink-0" />
           <span>Restore / Import Data</span>
@@ -1063,7 +1157,7 @@ export default function App() {
               resetSampleData();
               showToast('Data contoh berhasil dimuat kembali.');
             }}
-            className="flex w-full min-h-[38px] items-center gap-2.5 rounded-lg border border-blue-700/60 bg-blue-950/60 px-3 py-2 text-xs font-semibold text-blue-300 hover:bg-blue-900/60"
+            className="flex w-full min-h-[38px] items-center gap-2.5 rounded-lg border border-teal-300 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100"
           >
             <RotateCcw className="h-3.5 w-3.5 shrink-0" />
             <span>Muat Data Contoh</span>
@@ -1072,14 +1166,14 @@ export default function App() {
           <button
             type="button"
             onClick={() => setConfirmClearOpen(true)}
-            className="flex w-full min-h-[38px] items-center gap-2.5 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs font-medium text-slate-400 hover:border-rose-800 hover:bg-rose-950/50 hover:text-rose-300"
+            className="flex w-full min-h-[38px] items-center gap-2.5 rounded-lg border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 px-3 py-2 text-xs font-medium text-stone-500 dark:text-zinc-400 hover:border-rose-300 dark:hover:border-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 hover:text-rose-800 dark:hover:text-rose-300"
           >
             <Eraser className="h-3.5 w-3.5 shrink-0" />
             <span>Kosongkan Data</span>
           </button>
         )}
 
-        <div className="pt-1 text-center font-mono text-[10px] text-slate-500">
+        <div className="pt-1 text-center font-mono text-[10px] text-stone-500 dark:text-zinc-400">
           Smart Transportir v2.6 · Offline Lokal
         </div>
       </div>
@@ -1087,7 +1181,7 @@ export default function App() {
   );
 
   return (
-    <div className="app-shell-root min-h-screen bg-slate-950 text-slate-100">
+    <div className="app-shell-root app-canvas-surface min-h-screen text-stone-900 dark:text-zinc-100">
       <input
         ref={fileInputRef}
         type="file"
@@ -1107,7 +1201,7 @@ export default function App() {
       />
 
       {/* Top Header Bar dengan Tombol Titik Tiga di Kiri Atas */}
-      <header className="no-print sticky top-0 z-30 border-b border-slate-800 bg-slate-900/95 backdrop-blur-xs">
+      <header className="no-print sticky top-0 z-30 border-b border-stone-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-xs">
         <div className="flex h-14 items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-3">
             {/* Tombol Titik Tiga di Kiri Atas untuk buka/tutup menu */}
@@ -1116,12 +1210,12 @@ export default function App() {
               onClick={handleToggleMenuDrawer}
               aria-label="Buka atau tutup menu navigasi"
               title="Pilih menu & sub-menu"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-700 bg-slate-950 text-slate-200 transition-colors hover:bg-slate-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-300 transition-colors hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             >
               <MoreVertical className="h-5 w-5" />
             </button>
 
-            <span className="font-display text-lg font-bold tracking-tight text-slate-100 whitespace-nowrap">
+            <span className="font-display text-lg font-bold tracking-tight text-stone-900 dark:text-zinc-100 whitespace-nowrap">
               Smart Transportir
             </span>
           </div>
@@ -1142,7 +1236,7 @@ export default function App() {
                 setDuplicatingRitase(null);
                 navigateTo('tambah-ritase');
               }}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-500 whitespace-nowrap"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-teal-800 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-teal-900 whitespace-nowrap"
             >
               <PlusCircle className="h-4 w-4" />
               <span>Tambah Ritase</span>
@@ -1155,7 +1249,7 @@ export default function App() {
       <div className="flex min-h-[calc(100vh-3.5rem)]">
         {/* Desktop Sidebar */}
         {sidebarOpenDesktop && (
-          <aside className="no-print hidden lg:block w-64 shrink-0 border-r border-slate-800 bg-slate-900">
+          <aside className="no-print hidden lg:block w-64 shrink-0 border-r border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
             <div className="sticky top-14 h-[calc(100vh-3.5rem)] overflow-y-auto">
               {sidebarContent}
             </div>
@@ -1170,7 +1264,7 @@ export default function App() {
               onClick={() => setSidebarOpenMobile(false)}
               aria-hidden="true"
             />
-            <aside className="relative z-10 h-full w-72 max-w-[85vw] border-r border-slate-800 bg-slate-900 shadow-2xl overflow-y-auto">
+            <aside className="relative z-10 h-full w-72 max-w-[85vw] border-r border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-2xl overflow-y-auto">
               {sidebarContent}
             </aside>
           </div>
@@ -1180,18 +1274,18 @@ export default function App() {
         <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-6xl space-y-5">
             {backupReminder && (
-              <div className="no-print flex flex-col gap-3 rounded-xl border border-amber-500/40 bg-amber-950/30 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="no-print flex flex-col gap-3 rounded-xl border border-amber-300 dark:border-amber-700/80 bg-amber-50/80 dark:bg-amber-950/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-start gap-2.5">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400" />
                   <div>
-                    <p className="text-xs font-semibold text-amber-200">{backupReminder.title}</p>
-                    <p className="mt-0.5 text-[11px] text-amber-300/80">{backupReminder.detail}</p>
+                    <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">{backupReminder.title}</p>
+                    <p className="mt-0.5 text-[11px] text-amber-800 dark:text-amber-300">{backupReminder.detail}</p>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={openBackupModal}
-                  className="inline-flex min-h-[34px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-amber-400/50 bg-amber-500/20 px-3 py-1.5 text-xs font-semibold text-amber-100 hover:bg-amber-500/30"
+                  className="inline-flex min-h-[34px] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-amber-400 dark:border-amber-600/80 bg-amber-100 dark:bg-amber-900/45 px-3 py-1.5 text-xs font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-200/80 dark:hover:bg-amber-800/50"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>Backup Sekarang</span>
@@ -1206,15 +1300,59 @@ export default function App() {
                 ritase={db.ritase}
                 notaAdjustments={db.notaAdjustments || {}}
                 subMenu={dashboardSubMenu}
+                filters={dashboardFilters}
+                onFiltersChange={setDashboardFilters}
+                analitikFilters={analitikFilters}
+                onAnalitikFiltersChange={setAnalitikFilters}
                 appSettings={appSettings}
                 onUpdateAppSettings={updateAppSettings}
                 onChangeSubMenu={(sub) => setDashboardSubMenu(sub)}
                 onGoToVendorNota={(vId) => {
-                  setNotaVendorId(vId);
+                  setNotaFilters((prev) => ({
+                    ...prev,
+                    vendorId: vId,
+                  }));
                   navigateTo('nota');
                 }}
+                onGoToKewajibanVendor={() => {
+                  setNotaFilters((prev) => ({
+                    ...prev,
+                    vendorId: 'all',
+                    statusFilter: 'unpaid',
+                    dateFrom: '',
+                    dateTo: '',
+                  }));
+                  navigateTo('nota');
+                }}
+                onGoToTagihanKlien={() => {
+                  setDashboardFilters((prev) => ({
+                    ...prev,
+                    pusatPayFilter: 'unpaid',
+                    pusatVendorFilter: 'all',
+                    pusatClientFilter: 'all',
+                  }));
+                  navigateTo('dashboard', 'tagihan-pusat');
+                }}
+                onGoToProfitBerjalan={() => {
+                  setActiveRitaseFilters({
+                    searchQuery: '',
+                    vendorFilter: 'all',
+                    timbanganFilter: 'done',
+                    sjFilter: 'lengkap',
+                    statusFilter: 'all',
+                    pusatFilter: 'all',
+                  });
+                  navigateTo('daftar-ritase');
+                }}
                 onGoToUnreturnedSj={() => {
-                  setRitaseSjFilter('belum');
+                  setActiveRitaseFilters({
+                    searchQuery: '',
+                    vendorFilter: 'all',
+                    timbanganFilter: 'all',
+                    sjFilter: 'belum',
+                    statusFilter: 'all',
+                    pusatFilter: 'all',
+                  });
                   navigateTo('daftar-ritase');
                 }}
                 onGoToTambahRitase={() => {
@@ -1261,7 +1399,8 @@ export default function App() {
                 vendors={db.vendors}
                 clients={db.clients || []}
                 ritase={db.ritase}
-                initialSjFilter={ritaseSjFilter}
+                filters={activeRitaseFilters}
+                onFiltersChange={setActiveRitaseFilters}
                 onGoToTambah={() => {
                   setEditingRitase(null);
                   setDuplicatingRitase(null);
@@ -1293,7 +1432,8 @@ export default function App() {
                 vendors={db.vendors}
                 clients={db.clients || []}
                 ritase={db.ritase}
-                initialSjFilter="all"
+                filters={completedRitaseFilters}
+                onFiltersChange={setCompletedRitaseFilters}
                 onGoToTambah={() => {
                   setEditingRitase(null);
                   setDuplicatingRitase(null);
@@ -1324,6 +1464,8 @@ export default function App() {
                 vendors={db.vendors}
                 clients={db.clients || []}
                 ritase={db.ritase}
+                filters={profitCairFilters}
+                onFiltersChange={setProfitCairFilters}
                 onNotify={showToast}
               />
             )}
@@ -1333,7 +1475,8 @@ export default function App() {
                 vendors={db.vendors}
                 ritase={db.ritase}
                 notaAdjustments={db.notaAdjustments || {}}
-                selectedVendorIdProp={notaVendorId}
+                filters={notaFilters}
+                onFiltersChange={setNotaFilters}
                 preferredPrinter={appSettings.preferredPrinter}
                 onSelectPrinter={(printerName) =>
                   updateAppSettings({ preferredPrinter: printerName })
@@ -1342,7 +1485,14 @@ export default function App() {
                 onMarkMultipleLunas={markMultipleRitaseLunas}
                 onAddNotaArchive={addNotaArchive}
                 onGoToUnreturnedSj={() => {
-                  setRitaseSjFilter('belum');
+                  setActiveRitaseFilters({
+                    searchQuery: '',
+                    vendorFilter: 'all',
+                    timbanganFilter: 'all',
+                    sjFilter: 'belum',
+                    statusFilter: 'all',
+                    pusatFilter: 'all',
+                  });
                   navigateTo('daftar-ritase');
                 }}
                 onNotify={showToast}
@@ -1389,13 +1539,13 @@ export default function App() {
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-2xl space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="text-base font-semibold text-slate-100">
+                <h3 className="text-base font-semibold text-stone-900 dark:text-zinc-100">
                   Backup Data JSON (Lokal)
                 </h3>
-                <p className="mt-1 text-xs text-slate-400">
+                <p className="mt-1 text-xs text-stone-500 dark:text-zinc-400">
                   Pilih backup semua data, per tanggal tertentu, atau rentang tanggal. Saat di-restore ke HP/PC lain, data otomatis digabungkan tanpa double.
                 </p>
               </div>
@@ -1403,16 +1553,16 @@ export default function App() {
                 type="button"
                 onClick={() => setBackupModalOpen(false)}
                 aria-label="Tutup modal backup"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-stone-300 dark:border-zinc-700 text-stone-500 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {/* Pilihan Cakupan Backup */}
-            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 space-y-3">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
-                <Calendar className="h-3.5 w-3.5 text-blue-400" />
+            <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 p-3.5 space-y-3">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-800 dark:text-zinc-200">
+                <Calendar className="h-3.5 w-3.5 text-teal-700" />
                 <span>Pilih Data yang Ingin Dibackup</span>
               </div>
 
@@ -1425,8 +1575,8 @@ export default function App() {
                   }}
                   className={`min-h-[36px] rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                     backupScope === 'all'
-                      ? 'border-blue-500 bg-blue-600/20 text-blue-200'
-                      : 'border-slate-800 bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                      ? 'border-teal-700 bg-teal-50 text-teal-900'
+                      : 'border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-stone-500 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
                   }`}
                 >
                   Semua Data
@@ -1439,8 +1589,8 @@ export default function App() {
                   }}
                   className={`min-h-[36px] rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                     backupScope === 'single-date'
-                      ? 'border-blue-500 bg-blue-600/20 text-blue-200'
-                      : 'border-slate-800 bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                      ? 'border-teal-700 bg-teal-50 text-teal-900'
+                      : 'border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-stone-500 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
                   }`}
                 >
                   Per Tanggal
@@ -1453,8 +1603,8 @@ export default function App() {
                   }}
                   className={`min-h-[36px] rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                     backupScope === 'date-range'
-                      ? 'border-blue-500 bg-blue-600/20 text-blue-200'
-                      : 'border-slate-800 bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                      ? 'border-teal-700 bg-teal-50 text-teal-900'
+                      : 'border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-stone-500 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
                   }`}
                 >
                   Dari – Sampai
@@ -1463,7 +1613,7 @@ export default function App() {
 
               {backupScope === 'single-date' && (
                 <div>
-                  <label htmlFor="backup-single-date" className="block text-[11px] font-medium text-slate-400">
+                  <label htmlFor="backup-single-date" className="block text-[11px] font-medium text-stone-500 dark:text-zinc-400">
                     Pilih Tanggal Muat
                   </label>
                   <input
@@ -1474,7 +1624,7 @@ export default function App() {
                       setBackupSingleDate(e.target.value);
                       setBackupFeedback(null);
                     }}
-                    className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 font-mono text-xs text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    className="mt-1 w-full min-h-[38px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-3 py-1.5 font-mono text-xs text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                   />
                 </div>
               )}
@@ -1482,7 +1632,7 @@ export default function App() {
               {backupScope === 'date-range' && (
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
-                    <label htmlFor="backup-start-date" className="block text-[11px] font-medium text-slate-400">
+                    <label htmlFor="backup-start-date" className="block text-[11px] font-medium text-stone-500 dark:text-zinc-400">
                       Dari Tanggal
                     </label>
                     <input
@@ -1493,11 +1643,11 @@ export default function App() {
                         setBackupStartDate(e.target.value);
                         setBackupFeedback(null);
                       }}
-                      className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                      className="mt-1 w-full min-h-[38px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                     />
                   </div>
                   <div>
-                    <label htmlFor="backup-end-date" className="block text-[11px] font-medium text-slate-400">
+                    <label htmlFor="backup-end-date" className="block text-[11px] font-medium text-stone-500 dark:text-zinc-400">
                       Sampai Tanggal
                     </label>
                     <input
@@ -1508,18 +1658,18 @@ export default function App() {
                         setBackupEndDate(e.target.value);
                         setBackupFeedback(null);
                       }}
-                      className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                      className="mt-1 w-full min-h-[38px] rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-stone-900 dark:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                     />
                   </div>
                 </div>
               )}
 
-              <label className="flex items-center gap-2 pt-0.5 text-xs text-slate-300 cursor-pointer select-none">
+              <label className="flex items-center gap-2 pt-0.5 text-xs text-stone-700 dark:text-zinc-300 cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={backupIncludePhotos}
                   onChange={(e) => setBackupIncludePhotos(e.target.checked)}
-                  className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 text-blue-500 focus:ring-blue-500"
+                  className="h-3.5 w-3.5 rounded border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-blue-500 focus:ring-teal-600"
                 />
                 <span>
                   Sertakan Foto Surat Jalan ({backupFilteredPreview.photoCount} foto)
@@ -1529,8 +1679,8 @@ export default function App() {
               <div
                 className={`rounded-lg border px-3 py-2 text-xs font-mono tabular-nums ${
                   isBackupEmptyForScope
-                    ? 'border-amber-800/80 bg-amber-950/40 text-amber-300'
-                    : 'border-slate-800 bg-slate-900 text-slate-200'
+                    ? 'border-amber-200 dark:border-amber-800/70 bg-amber-50/90 dark:bg-amber-950/45 text-amber-800 dark:text-amber-300'
+                    : 'border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-stone-800 dark:text-zinc-200'
                 }`}
               >
                 {isBackupEmptyForScope ? (
@@ -1555,10 +1705,10 @@ export default function App() {
               <div
                 className={`rounded-lg border px-3 py-2.5 text-xs leading-relaxed ${
                   backupFeedback.type === 'success'
-                    ? 'border-emerald-700/80 bg-emerald-950/60 text-emerald-200'
+                    ? 'border-emerald-300 dark:border-emerald-700/80 bg-emerald-50 dark:bg-emerald-950/45 text-emerald-800 dark:text-emerald-300'
                     : backupFeedback.type === 'error'
-                      ? 'border-rose-700/80 bg-rose-950/60 text-rose-200'
-                      : 'border-blue-700/80 bg-blue-950/60 text-blue-200'
+                      ? 'border-rose-300 dark:border-rose-700/80 bg-rose-50 dark:bg-rose-950/45 text-rose-900 dark:text-rose-200'
+                      : 'border-teal-300 bg-teal-50 text-teal-900'
                 }`}
               >
                 {backupFeedback.text}
@@ -1570,7 +1720,7 @@ export default function App() {
                 type="button"
                 disabled={backupBusy || isBackupEmptyForScope}
                 onClick={handleDownloadBackupFile}
-                className="flex w-full min-h-[42px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-45"
+                className="flex w-full min-h-[42px] items-center justify-center gap-2 rounded-lg bg-teal-800 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-900 disabled:opacity-45"
               >
                 <Download className="h-4 w-4 shrink-0" />
                 <span>
@@ -1584,7 +1734,7 @@ export default function App() {
                 type="button"
                 disabled={backupBusy || isBackupEmptyForScope}
                 onClick={() => handleShareBackupFile()}
-                className="flex w-full min-h-[40px] items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800 disabled:opacity-45"
+                className="flex w-full min-h-[40px] items-center justify-center gap-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-4 py-2 text-xs font-semibold text-stone-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800 disabled:opacity-45"
               >
                 <Share2 className="h-4 w-4 shrink-0" />
                 <span>Bagikan File (.json) ke WA / Drive / File</span>
@@ -1594,10 +1744,10 @@ export default function App() {
                 type="button"
                 disabled={backupBusy || isBackupEmptyForScope}
                 onClick={handleCopyBackupJson}
-                className="flex w-full min-h-[40px] items-center justify-center gap-2 rounded-lg border border-emerald-700 bg-emerald-950/70 px-4 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-900/60 disabled:opacity-45"
+                className="flex w-full min-h-[40px] items-center justify-center gap-2 rounded-lg border border-emerald-300 dark:border-emerald-700/80 bg-emerald-50 dark:bg-emerald-950/45 px-4 py-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 disabled:opacity-45"
               >
                 {copiedBackup ? (
-                  <Check className="h-4 w-4 shrink-0 text-emerald-400" />
+                  <Check className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
                 ) : (
                   <Copy className="h-4 w-4 shrink-0" />
                 )}
@@ -1612,7 +1762,7 @@ export default function App() {
                 type="button"
                 disabled={isBackupEmptyForScope}
                 onClick={() => setShowRawBackupText((prev) => !prev)}
-                className="flex w-full min-h-[36px] items-center justify-center gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-4 py-1.5 text-[11px] font-medium text-slate-300 hover:bg-slate-800 disabled:opacity-45"
+                className="flex w-full min-h-[36px] items-center justify-center gap-2 rounded-lg border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 px-4 py-1.5 text-[11px] font-medium text-stone-700 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800 disabled:opacity-45"
               >
                 <FileCode2 className="h-3.5 w-3.5 shrink-0" />
                 <span>
@@ -1624,9 +1774,9 @@ export default function App() {
             </div>
 
             {showRawBackupText && !isBackupEmptyForScope && (
-              <div className="space-y-2 border-t border-slate-800 pt-3">
+              <div className="space-y-2 border-t border-stone-200 dark:border-zinc-800 pt-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold text-slate-300">
+                  <span className="text-[11px] font-semibold text-stone-700 dark:text-zinc-300">
                     Kode Backup JSON (Manual):
                   </span>
                   <button
@@ -1636,7 +1786,7 @@ export default function App() {
                       rawBackupTextareaRef.current?.select();
                       handleCopyBackupJson();
                     }}
-                    className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
+                    className="rounded border border-stone-300 dark:border-zinc-700 bg-stone-100 dark:bg-zinc-800 px-2 py-1 text-[11px] font-medium text-stone-800 dark:text-zinc-200 hover:bg-stone-200 dark:hover:bg-zinc-700"
                   >
                     Pilih Semua &amp; Salin
                   </button>
@@ -1647,13 +1797,13 @@ export default function App() {
                   rows={5}
                   value={buildBackupJsonString()}
                   onFocus={(e) => e.currentTarget.select()}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 font-mono text-[10px] text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className="w-full rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 p-2.5 font-mono text-[10px] text-stone-800 dark:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 />
               </div>
             )}
 
-            <p className="text-[11px] leading-relaxed text-slate-400">
-              Di HP Android, file tersimpan ke folder <strong className="text-slate-200">Documents/SmartTransportir/</strong> atau bisa dikirim lewat tombol Bagikan (WA / Drive / Bluetooth) lalu di-Restore dengan mode Anti-Double di PC.
+            <p className="text-[11px] leading-relaxed text-stone-500 dark:text-zinc-400">
+              Di HP Android, file tersimpan ke folder <strong className="text-stone-800 dark:text-zinc-200">Documents/SmartTransportir/</strong> atau bisa dikirim lewat tombol Bagikan (WA / Drive / Bluetooth) lalu di-Restore dengan mode Anti-Double di PC.
             </p>
           </div>
         </div>
@@ -1666,29 +1816,29 @@ export default function App() {
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-2xl space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="text-base font-semibold text-slate-100">
+                <h3 className="text-base font-semibold text-stone-900 dark:text-zinc-100">
                   Restore / Pindah Data
                 </h3>
-                <p className="mt-1 text-xs text-slate-400">
-                  Pulihkan file backup <code className="text-slate-300">.json</code> (semua / per tanggal), kode JSON, atau file Excel <code className="text-slate-300">.xlsx</code>.
+                <p className="mt-1 text-xs text-stone-500 dark:text-zinc-400">
+                  Pulihkan file backup <code className="text-stone-700 dark:text-zinc-300">.json</code> (semua / per tanggal), kode JSON, atau file Excel <code className="text-stone-700 dark:text-zinc-300">.xlsx</code>.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setRestoreModalOpen(false)}
                 aria-label="Tutup modal restore"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-stone-300 dark:border-zinc-700 text-stone-500 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {/* Pilihan Mode Restore (Anti-Double vs Timpa Semua) */}
-            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 space-y-2">
-              <div className="text-xs font-semibold text-slate-200">
+            <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-stone-50 dark:bg-zinc-950/80 p-3.5 space-y-2">
+              <div className="text-xs font-semibold text-stone-800 dark:text-zinc-200">
                 Mode Restore Data
               </div>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1697,8 +1847,8 @@ export default function App() {
                   onClick={() => setRestoreMode('merge')}
                   className={`rounded-lg border p-2.5 text-left transition-colors ${
                     restoreMode === 'merge'
-                      ? 'border-emerald-500 bg-emerald-950/60 text-emerald-100'
-                      : 'border-slate-800 bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                      ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/45 text-emerald-900 dark:text-emerald-200'
+                      : 'border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-stone-500 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
                   }`}
                 >
                   <div className="text-xs font-bold">Gabungkan &amp; Anti-Double</div>
@@ -1712,8 +1862,8 @@ export default function App() {
                   onClick={() => setRestoreMode('replace')}
                   className={`rounded-lg border p-2.5 text-left transition-colors ${
                     restoreMode === 'replace'
-                      ? 'border-amber-500 bg-amber-950/60 text-amber-100'
-                      : 'border-slate-800 bg-slate-900 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+                      ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/45 text-amber-900 dark:text-amber-200'
+                      : 'border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-stone-500 dark:text-zinc-400 hover:bg-stone-100 dark:hover:bg-zinc-800 hover:text-stone-900 dark:hover:text-zinc-100'
                   }`}
                 >
                   <div className="text-xs font-bold">Timpa Semua Data</div>
@@ -1727,20 +1877,20 @@ export default function App() {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="flex w-full min-h-[42px] items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500"
+              className="flex w-full min-h-[42px] items-center justify-center gap-2 rounded-lg bg-teal-800 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-900"
             >
               <Upload className="h-4 w-4 shrink-0" />
               <span>Pilih File Backup (.json)</span>
             </button>
 
             {/* Pindah Data via Excel (.xlsx) */}
-            <div className="rounded-lg border border-emerald-800/60 bg-emerald-950/30 p-3.5 space-y-2.5">
-              <div className="text-xs font-semibold text-emerald-300">
+            <div className="rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/60 dark:bg-emerald-950/35 p-3.5 space-y-2.5">
+              <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                 Import dari Excel (.xlsx) — Ritase &amp; Nota Vendor
               </div>
-              <p className="text-[11px] leading-relaxed text-slate-300">
-                Mendukung file <strong className="text-white">Daftar-Ritase-*.xlsx</strong> dan{' '}
-                <strong className="text-white">Nota-Pembayaran-*.xlsx</strong> (mengikuti Mode Restore di atas).
+              <p className="text-[11px] leading-relaxed text-stone-700 dark:text-zinc-300">
+                Mendukung file <strong className="text-stone-900 dark:text-zinc-100">Daftar-Ritase-*.xlsx</strong> dan{' '}
+                <strong className="text-stone-900 dark:text-zinc-100">Nota-Pembayaran-*.xlsx</strong> (mengikuti Mode Restore di atas).
               </p>
 
               <button
@@ -1756,8 +1906,8 @@ export default function App() {
               </button>
             </div>
 
-            <div className="border-t border-slate-800 pt-3 space-y-2">
-              <label htmlFor="restore-json-paste" className="block text-xs font-semibold text-slate-300">
+            <div className="border-t border-stone-200 dark:border-zinc-800 pt-3 space-y-2">
+              <label htmlFor="restore-json-paste" className="block text-xs font-semibold text-stone-700 dark:text-zinc-300">
                 Atau Tempel Kode Backup JSON di Sini:
               </label>
               <textarea
@@ -1766,7 +1916,7 @@ export default function App() {
                 value={restoreText}
                 onChange={(e) => setRestoreText(e.target.value)}
                 placeholder='{"app":"Smart Transportir","version":3,...}'
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 p-2.5 font-mono text-[11px] text-slate-100 placeholder:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="w-full rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 p-2.5 font-mono text-[11px] text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 dark:placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               />
               <button
                 type="button"
@@ -1777,7 +1927,7 @@ export default function App() {
                     setRestoreText('');
                   }
                 }}
-                className="w-full min-h-[40px] rounded-lg border border-blue-600 bg-blue-950/70 px-4 py-2 text-xs font-semibold text-blue-200 hover:bg-blue-900/70 disabled:opacity-45 disabled:cursor-not-allowed"
+                className="w-full min-h-[40px] rounded-lg border border-teal-300 bg-teal-50 px-4 py-2 text-xs font-semibold text-teal-900 hover:bg-teal-100 disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 Pulihkan dari Kode yang Ditempel
               </button>
@@ -1793,20 +1943,20 @@ export default function App() {
           role="alertdialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
-            <h3 className="text-base font-semibold text-slate-100">
+          <div className="w-full max-w-md rounded-xl border border-stone-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-2xl">
+            <h3 className="text-base font-semibold text-stone-900 dark:text-zinc-100">
               Kosongkan Semua Data &amp; Mulai dari Nol?
             </h3>
-            <p className="mt-2 text-sm leading-relaxed text-slate-400">
+            <p className="mt-2 text-sm leading-relaxed text-stone-500 dark:text-zinc-400">
               Semua data vendor dan ritase yang tersimpan di browser saat ini akan dikosongkan
               agar Anda bisa mulai memasukkan data operasional asli. Pastikan Anda sudah menekan{' '}
-              <strong className="text-slate-100">Backup Data (JSON)</strong> jika masih ada data penting.
+              <strong className="text-stone-900 dark:text-zinc-100">Backup Data (JSON)</strong> jika masih ada data penting.
             </p>
             <div className="mt-6 flex items-center justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setConfirmClearOpen(false)}
-                className="inline-flex min-h-[40px] items-center justify-center rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800"
+                className="inline-flex min-h-[40px] items-center justify-center rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-950/80 px-4 py-2 text-sm font-medium text-stone-800 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800"
               >
                 Batal
               </button>
@@ -1843,13 +1993,44 @@ export default function App() {
         onNotify={showToast}
       />
 
+      <ThemePickerModal
+        open={themeModalOpen}
+        mode={activeMode}
+        accentId={activeAccent}
+        bgId={activeBg}
+        onChangeMode={(mode) => {
+          const currentBgPreset = getBgPreset(activeBg);
+          const nextBg =
+            currentBgPreset.mode === mode
+              ? activeBg
+              : mode === 'dark'
+                ? 'obsidian'
+                : 'alabaster';
+          updateAppSettings({ themeMode: mode, themeBg: nextBg });
+        }}
+        onChangeAccent={(id) => updateAppSettings({ themeAccent: id })}
+        onChangeBg={(id) => {
+          const preset = getBgPreset(id);
+          updateAppSettings({ themeBg: id, themeMode: preset.mode });
+        }}
+        onReset={() => {
+          updateAppSettings({
+            themeMode: 'light',
+            themeAccent: 'teal',
+            themeBg: 'alabaster',
+          });
+          showToast('Tema dikembalikan ke standar (Terang · Emerald Teal · Alabaster).');
+        }}
+        onClose={() => setThemeModalOpen(false)}
+      />
+
       <OfflineIndicator />
 
       {toastMessage && (
         <div
           role="status"
           aria-live="polite"
-          className="no-print fixed bottom-4 right-4 z-[70] max-w-sm rounded-lg border border-slate-700 bg-slate-800 px-4 py-3 text-xs font-medium text-slate-100 shadow-2xl"
+          className="no-print fixed bottom-4 right-4 z-[70] max-w-sm rounded-lg border border-stone-800 dark:border-zinc-200 bg-stone-900 dark:bg-zinc-100 px-4 py-3 text-xs font-medium text-white dark:text-zinc-900 shadow-xl"
         >
           {toastMessage}
         </div>

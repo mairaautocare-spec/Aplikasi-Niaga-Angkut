@@ -194,6 +194,9 @@ function loadLocalSettings(): AppSettings {
         companyName: 'Smart Transportir',
         defaultClientName: '',
         defaultClientPaymentInfo: '',
+        themeMode: 'light',
+        themeAccent: 'teal',
+        themeBg: 'alabaster',
       };
     }
     const parsed = JSON.parse(raw) as AppSettings;
@@ -204,12 +207,18 @@ function loadLocalSettings(): AppSettings {
       preferredPrinter: parsed.preferredPrinter ?? '',
       lastBackupAt: parsed.lastBackupAt,
       lastDataChangedAt: parsed.lastDataChangedAt,
+      themeMode: parsed.themeMode === 'dark' ? 'dark' : 'light',
+      themeAccent: parsed.themeAccent ?? 'teal',
+      themeBg: parsed.themeBg ?? 'alabaster',
     };
   } catch {
     return {
       companyName: 'Smart Transportir',
       defaultClientName: '',
       defaultClientPaymentInfo: '',
+      themeMode: 'light',
+      themeAccent: 'teal',
+      themeBg: 'alabaster',
     };
   }
 }
